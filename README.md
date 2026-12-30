@@ -8,6 +8,30 @@ reference's behavior classes on which the candidate agrees.
 
 Both programs are opaque to it. It only runs commands and reads their output.
 
+An example from this repository: a word counter with one planted difference passes every
+hand-written example input of its fixture. Generated inputs find the difference and reduce
+it to a one-byte file. This is the end of the report (the commands and the full output are
+in the [quickstart](#quickstart)):
+
+<!-- excerpt: generated -->
+```text
+score
+  classes agreeing: 30/33 = 0.909  (95% bootstrap interval 0.788-1.000)
+  inputs agreeing:  77/80 = 0.963  (95% bootstrap interval 0.912-1.000)
+
+divergences: 1 distinct
+[1] stdout:content
+    seen on 3 input(s) in 3 class(es): k003 k004 k005
+    reproducer (5 units, from 90, one-minimal): args=["a"] file a="a"
+    stdout [content] line 1: expected "0 1 1 a", got "1 1 1 a"
+```
+
+How well this works is measured on fixture programs with planted divergences. The tables,
+with the weak results next to the good ones, are under [Evaluation](#evaluation); the
+figure shows the first of them.
+
+![Line chart: share of planted divergences detected within 25, 50, 100, 200 and 400 generated inputs, one line for novelty-guided and one for random generation; the two lines stay close together at every budget.](bench/results/detection.svg)
+
 ## The problem
 
 A program that is meant to replace another one (a port, a rewrite, a faster
@@ -353,6 +377,13 @@ Everything below is the output of one command, committed as
 
 ```bash
 behaves-like bench --budget 400 --runs 3
+```
+
+The figure at the top of this page is drawn from the same file and is checked against it
+by the tests:
+
+```bash
+python3 -m behaves_like.figure bench/results/results.json bench/results/detection.svg
 ```
 
 <!-- results: begin -->

@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="400" viewBox="0 0 720 400" role="img" aria-labelledby="figure-title figure-desc" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title id="figure-title">Detection rate by number of generated inputs</title>
+<desc id="figure-desc">Line chart of the share of planted divergences detected (vertical axis, 0 to 1) within the first 25, 50, 100, 200, 400 generated inputs (horizontal axis, logarithmic), one line per generation strategy. Measured on 91 planted divergences in 8 fixture programs; mean of 3 runs. novelty: 0.645, 0.722, 0.802, 0.846, 0.883. random: 0.615, 0.700, 0.802, 0.865, 0.890. A thin vertical bar through each point spans the lowest and highest run.</desc>
+<rect width="720" height="400" fill="#ffffff"/>
+<text x="16" y="30" font-size="16" font-weight="600" fill="#1f2328">Detection rate by number of generated inputs</text>
+<text x="16" y="50" font-size="12" fill="#57606a">91 planted divergences in 8 fixture programs; mean of 3 runs; bars span the lowest and highest run.</text>
+<g id="grid" stroke="#e4e7eb" stroke-width="1">
+<line x1="74" y1="276" x2="566" y2="276"/>
+<line x1="74" y1="228" x2="566" y2="228"/>
+<line x1="74" y1="180" x2="566" y2="180"/>
+<line x1="74" y1="132" x2="566" y2="132"/>
+<line x1="74" y1="84" x2="566" y2="84"/>
+</g>
+<g id="axes" stroke="#57606a" stroke-width="1" fill="none">
+<path d="M74 84V324H566"/>
+<line x1="104" y1="324" x2="104" y2="329"/>
+<line x1="212" y1="324" x2="212" y2="329"/>
+<line x1="320" y1="324" x2="320" y2="329"/>
+<line x1="428" y1="324" x2="428" y2="329"/>
+<line x1="536" y1="324" x2="536" y2="329"/>
+</g>
+<g id="tick-labels" font-size="12" fill="#57606a">
+<text x="66" y="328" text-anchor="end">0.0</text>
+<text x="66" y="280" text-anchor="end">0.2</text>
+<text x="66" y="232" text-anchor="end">0.4</text>
+<text x="66" y="184" text-anchor="end">0.6</text>
+<text x="66" y="136" text-anchor="end">0.8</text>
+<text x="66" y="88" text-anchor="end">1.0</text>
+<text x="104" y="344" text-anchor="middle">25</text>
+<text x="212" y="344" text-anchor="middle">50</text>
+<text x="320" y="344" text-anchor="middle">100</text>
+<text x="428" y="344" text-anchor="middle">200</text>
+<text x="536" y="344" text-anchor="middle">400</text>
+</g>
+<g id="axis-titles" font-size="12" fill="#1f2328" text-anchor="middle">
+<text x="320" y="368">Generated inputs (log scale)</text>
+<text x="24" y="204" transform="rotate(-90 24 204)">Share of planted divergences detected</text>
+</g>
+<g id="series-novelty">
+<path id="range-novelty" d="M96 157.85H102M96 178.94H102M204 147.29H210M204 152.57H210M312 128.83H318M312 136.75H318M420 113.02H426M420 126.19H426M528 110.38H534M528 115.66H534M99 157.85V178.94M207 147.29V152.57M315 128.83V136.75M423 113.02V126.19M531 110.38V115.66" fill="none" stroke="#0072B2" stroke-width="1.25"/>
+<polyline id="line-novelty" points="99,169.27 207,150.82 315,131.47 423,120.91 531,112.13" fill="none" stroke="#0072B2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<g><title>novelty, 25 inputs: 0.645 (runs 0.604 to 0.692)</title><circle cx="99" cy="169.27" r="4.5" fill="#0072B2" stroke="#ffffff" stroke-width="1.5"/></g>
+<g><title>novelty, 50 inputs: 0.722 (runs 0.714 to 0.736)</title><circle cx="207" cy="150.82" r="4.5" fill="#0072B2" stroke="#ffffff" stroke-width="1.5"/></g>
+<g><title>novelty, 100 inputs: 0.802 (runs 0.780 to 0.813)</title><circle cx="315" cy="131.47" r="4.5" fill="#0072B2" stroke="#ffffff" stroke-width="1.5"/></g>
+<g><title>novelty, 200 inputs: 0.846 (runs 0.824 to 0.879)</title><circle cx="423" cy="120.91" r="4.5" fill="#0072B2" stroke="#ffffff" stroke-width="1.5"/></g>
+<g><title>novelty, 400 inputs: 0.883 (runs 0.868 to 0.890)</title><circle cx="531" cy="112.13" r="4.5" fill="#0072B2" stroke="#ffffff" stroke-width="1.5"/></g>
+</g>
+<g id="series-random">
+<path id="range-random" d="M106 168.38H112M106 181.58H112M214 149.93H220M214 168.38H220M322 123.55H328M322 136.75H328M430 115.66H436M430 118.3H436M538 110.38H544M538 110.38H544M109 168.38V181.58M217 149.93V168.38M325 123.55V136.75M433 115.66V118.3M541 110.38V110.38" fill="none" stroke="#D55E00" stroke-width="1.25"/>
+<polyline id="line-random" points="109,176.3 217,156.1 325,131.47 433,116.52 541,110.38" fill="none" stroke="#D55E00" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4"/>
+<g><title>random, 25 inputs: 0.615 (runs 0.593 to 0.648)</title><rect x="105" y="172.3" width="8" height="8" fill="#D55E00" stroke="#ffffff" stroke-width="1.5"/></g>
+<g><title>random, 50 inputs: 0.700 (runs 0.648 to 0.725)</title><rect x="213" y="152.1" width="8" height="8" fill="#D55E00" stroke="#ffffff" stroke-width="1.5"/></g>
+<g><title>random, 100 inputs: 0.802 (runs 0.780 to 0.835)</title><rect x="321" y="127.47" width="8" height="8" fill="#D55E00" stroke="#ffffff" stroke-width="1.5"/></g>
+<g><title>random, 200 inputs: 0.865 (runs 0.857 to 0.868)</title><rect x="429" y="112.52" width="8" height="8" fill="#D55E00" stroke="#ffffff" stroke-width="1.5"/></g>
+<g><title>random, 400 inputs: 0.890 (runs 0.890 to 0.890)</title><rect x="537" y="106.38" width="8" height="8" fill="#D55E00" stroke="#ffffff" stroke-width="1.5"/></g>
+</g>
+<g id="end-labels" font-size="12" fill="#1f2328">
+<line x1="574" y1="102.25" x2="602" y2="102.25" stroke="#D55E00" stroke-width="2" stroke-linecap="round" stroke-dasharray="6 4"/>
+<rect x="584" y="98.25" width="8" height="8" fill="#D55E00" stroke="#ffffff" stroke-width="1.5"/>
+<text x="609" y="106.25">random 0.890</text>
+<line x1="574" y1="120.25" x2="602" y2="120.25" stroke="#0072B2" stroke-width="2" stroke-linecap="round"/>
+<circle cx="588" cy="120.25" r="4.5" fill="#0072B2" stroke="#ffffff" stroke-width="1.5"/>
+<text x="609" y="124.25">novelty 0.883</text>
+</g>
+</svg>

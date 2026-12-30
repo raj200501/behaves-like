@@ -56,6 +56,22 @@ def test_quickstart_output_is_what_the_commands_print(
     assert statuses == {"seeds": 0, "generated": 1, "replay": 0}
 
 
+def test_the_excerpt_on_the_first_screen_is_part_of_the_quickstart_output() -> None:
+    excerpts = blocks("excerpt")
+    assert list(excerpts) == ["generated"]
+    assert excerpts["generated"] in blocks("output")["generated"]
+    assert README.index("<!-- excerpt: generated -->") < README.index("\n## ")
+
+
+def test_the_figure_shown_is_the_committed_one_and_its_command_is_given() -> None:
+    assert README.count("](bench/results/detection.svg)") == 1
+    assert (RESULTS / "detection.svg").is_file()  # tests/test_figure.py keeps it current
+    command = (
+        "python3 -m behaves_like.figure bench/results/results.json bench/results/detection.svg"
+    )
+    assert command in README
+
+
 def test_python_example_runs(checkout: Path, capsys: pytest.CaptureFixture[str]) -> None:
     (source,) = re.findall(r"```python\n(.*?)\n```", README, re.DOTALL)
     scope: dict[str, object] = {}
