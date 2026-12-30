@@ -1,0 +1,41 @@
+# Contributing
+
+## Setup
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+python -m pip install -e ".[dev]"
+```
+
+## Checks
+
+Every change must pass the same commands CI runs:
+
+```bash
+ruff check .
+ruff format --check .
+mypy --strict src
+pytest
+behaves-like bench --smoke --out bench-smoke
+```
+
+## Ground rules
+
+- Runtime code uses the Python standard library only. Development tools go under the
+  `dev` extra.
+- The tool only ever runs commands and reads what they print and write. It does not look
+  inside programs.
+- Anything random takes a `random.Random` argument. The same seed and budget must give the
+  same suite; `tests/test_exploration.py` checks this.
+- A number in the README must be produced by a command in the repository. If you change
+  generation, masking, comparison or scoring, re-run `behaves-like bench` and update
+  `bench/results/` and the README tables together.
+- Record design decisions and their trade-offs in `docs/DESIGN.md`.
+
+## Adding a fixture program
+
+Create `bench/programs/<name>/` with `reference.py`, `variants/`, `equivalents/`,
+`spec.toml`, `seeds/` and `manifest.json` (see an existing fixture). Each variant carries
+exactly one planted divergence and a witness input; each equivalent must be observably
+identical to the reference on every input. `tests/test_fixtures.py` checks the witnesses
+and runs the equivalents against the seeds and witnesses.
