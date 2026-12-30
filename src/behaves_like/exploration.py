@@ -26,6 +26,9 @@ another class has is run again when that mask could apply to it: up to ``EXTRA_R
 times when its output contains a line of the mask's form, and for a line-order mask as often
 as :func:`behaves_like.masking.runs_for_line_order` asks for an output with that many
 lines.  Evidence found that way is recorded like any other; without it nothing is masked.
+Variation that no typed mask explains has no form to look for.  When an input shows it, the
+other inputs of its class are run ``EXTRA_RUNS`` more times each, and those that vary too
+are flagged and left unscored like the first.
 
 Exploration never looks at a candidate: the resulting suite is the same for every candidate
 graded against it.
@@ -159,34 +162,42 @@ def _extra_runs(entry: SuiteCase, cls: BehaviorClass, hints: list[Mask]) -> int:
 
 
 def _recheck(suite: Suite, argv: list[str], run: RunConfig) -> tuple[int, int]:
-    """Re-run inputs that masks of other classes make suspect.
+    """Re-run inputs whose two runs agreed although other inputs make them suspect.
 
-    Returns the number of inputs that were run again and the number of runs that took.
+    First the inputs to which a mask of another class could apply, then the inputs of
+    classes in which some input varied in a way no typed mask explains: variation of that
+    kind has no form to look for, so every input of the class is run again.  Returns the
+    number of inputs that were run again and the number of runs that took.
     """
     by_id = {cls.id: cls for cls in suite.classes}
-    rechecked = runs = 0
-    for entry in suite.cases:
+    spent: dict[int, int] = {}  # extra runs made so far, by position of the input
+
+    def again(index: int, extra: int) -> None:
+        entry = suite.cases[index]
+        replicates = [entry.expected]
+        for attempt in range(extra):
+            replicates.append(run_case(argv, entry.case, run, label="e" * (attempt + 1)))
+            spent[index] = spent.get(index, 0) + 1
+            masks, unexplained = learn_masks(replicates)
+            if masks or unexplained:
+                record_masks(suite, by_id[entry.class_id], entry, masks)
+                entry.flaky = tuple(unexplained)
+                break
+
+    for index, entry in enumerate(suite.cases):
         hints: dict[tuple[str, str, str], Mask] = {}
         for cls in suite.classes:
             for mask in cls.masks:
                 if mask.pattern or mask.kind == "unordered":
                     hints.setdefault((mask.kind, mask.stream, mask.pattern), mask)
-        cls = by_id[entry.class_id]
-        extra = 0 if entry.flaky else _extra_runs(entry, cls, list(hints.values()))
-        if extra == 0:
-            continue
-        rechecked += 1
-        replicates = [entry.expected]
-        for attempt in range(extra):
-            replicates.append(run_case(argv, entry.case, run, label="e" * (attempt + 1)))
-            runs += 1
-            masks, unexplained = learn_masks(replicates)
-            if masks or unexplained:
-                record_masks(suite, cls, entry, masks)
-                entry.flaky = tuple(unexplained)
-                break
-    suite.reference_runs += runs
-    return rechecked, runs
+        if not entry.flaky:
+            again(index, _extra_runs(entry, by_id[entry.class_id], list(hints.values())))
+    unexplained_in = {entry.class_id for entry in suite.cases if entry.flaky}
+    for index, entry in enumerate(suite.cases):
+        if not entry.flaky and entry.class_id in unexplained_in:
+            again(index, EXTRA_RUNS - spent.get(index, 0))
+    suite.reference_runs += sum(spent.values())
+    return len(spent), sum(spent.values())
 
 
 def explore_reference(
@@ -321,7 +332,8 @@ def explore_reference(
         suite.notes.append(
             f"{rechecked} input(s) were run again on the reference ({extra_runs} run(s)): their "
             "two runs agreed, but another class showed variation in a line of the same form or "
-            "in the order of its lines"
+            "in the order of its lines, or an input of their own class varied in a way no "
+            "typed mask explains"
         )
     if clock_inputs:
         suite.notes.append(

@@ -101,7 +101,7 @@ FLAKY_PROGRAM = """
 import random, sys
 data = sys.stdin.read()
 if "flaky" in sys.argv:
-    print(random.choice(["red", "green", "blue", "cyan", "pink", "grey", "teal", "plum"]))
+    print("".join(random.choice("ghijklmnopqrstuvwxyz") for _ in range(12)))  # never twice
 sys.stdout.write(data)
 """
 
@@ -117,13 +117,50 @@ def test_unexplained_reference_variation_is_flagged_and_not_scored(
     (seeds / "stable.txt").write_text("stable\n")
     suite = explore(reference, fast, seeds=seeds, only_seeds=True, use_help=False)
     flaky = [c for c in suite.cases if c.flaky]
-    assert 3 <= len(flaky) <= 4  # two runs can pick the same word by chance (1 in 8)
+    assert [c.case.stdin for c in flaky] == [b"0\n", b"1\n", b"2\n", b"3\n"]
     assert all("no typed mask explains" in reason for c in flaky for reason in c.flaky)
     assert not suite.all_masks()  # unexplained variation is never masked
     assert any("excluded from scoring" in note for note in suite.notes)
     report = api.grade(suite, reference)
     assert len(report.scored) == len(suite.cases) - len(flaky)
     assert report.to_json()["flaky"][0]["reasons"]
+
+
+SCHEDULED_PROGRAM = """
+import pathlib, sys
+data = sys.stdin.read()
+counter = pathlib.Path(__file__).with_name("runs-" + data.strip())
+seen = int(counter.read_text()) if counter.exists() else 0
+counter.write_text(str(seen + 1))
+words = {"early": ["red", "plum"], "late": ["red", "red", "red", "teal"], "never": ["red"]}
+mine = words[data.strip()]
+print(mine[min(seen, len(mine) - 1)])  # the word printed on this run of this input
+sys.stdout.write(data)
+"""
+
+
+def test_an_input_that_agreed_by_chance_is_run_again_when_its_class_is_flaky(
+    tmp_path: Path, fast: RunConfig
+) -> None:
+    """Unexplained variation with few outcomes: two runs of an input agree now and then.
+
+    "early" differs on its second run and is flagged at once.  "late" prints the same word
+    twice and another one on its fourth run; it is found only because an input of its class
+    was flaky and it is therefore run again.  "never" does not vary and stays scored.
+    """
+    reference = script(tmp_path, "scheduled.py", SCHEDULED_PROGRAM)
+    seeds = tmp_path / "seeds"
+    seeds.mkdir()
+    for index, word in enumerate(["early", "late", "never"]):
+        (seeds / f"{index}.case.json").write_text(f'{{"args": [], "stdin": "{word}\\n"}}')
+    suite = explore(reference, fast, seeds=seeds, only_seeds=True, use_help=False)
+    assert len({c.class_id for c in suite.cases}) == 1
+    assert [bool(c.flaky) for c in suite.cases] == [True, True, False]
+    assert suite.reference_runs == 3 + 4 + 5
+    assert any("2 input(s) were run again on the reference (5 run(s))" in n for n in suite.notes)
+    assert any("2 input(s) excluded from scoring" in note for note in suite.notes)
+    report = api.grade(suite, reference)
+    assert [r.case.case.stdin for r in report.scored] == [b"never\n"] and report.agrees
 
 
 CLOCK_PROGRAM = """

@@ -220,6 +220,16 @@ only ever gather evidence; neither applies a mask that was not measured.
    candidate that really prints wrong values. A difference in wording, line count or status
    never triggers these runs: no mask could remove it.
 
+The same happens with variation that no mask type explains, and there it costs more,
+because the input that agreed by chance stays in the score with one of its outputs as the
+expected one. A reference that prints one of eight words at random agrees with itself on
+one input in eight. Such variation has no form that could be looked for in other outputs,
+so the rule is by class: when an input is flagged as flaky, every other input of its class
+is run three more times, and those that vary are flagged too. A test of this project
+showed the need: it expected at least three of four such inputs to be flagged and failed
+in continuous integration when only one was. With the extra runs, an input with eight
+equally likely outputs escapes with probability 8^-4, about 1 in 4000, instead of 1 in 8.
+
 What remains: `replay` without `--reference` cannot confirm anything and reports such an
 input as a divergence; a value that changes only rarely (a date at midnight) can be missed
 by all runs; and the 1 % bound assumes independent, uniformly ordered output, which a
