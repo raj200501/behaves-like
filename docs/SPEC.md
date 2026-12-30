@@ -54,8 +54,8 @@ min = 0                                # how many times the operand may appear
 max = 3
 
 [tokens]
-words = ["apple", "Apple", "10", "9", "-3", "1.5"]   # vocabulary for generated content
-lines = ["apple 10", "Apple 9"]                      # whole lines for line-oriented content
+words = ["apple", "Apple", "10", "9", "-3", "1.5"]  # vocabulary for generated content
+lines = ["apple 10", "Apple 9"]                     # whole lines for line-based content
 
 [env]
 LINESORT_COLUMNS = "80"                # extra environment variables for every run

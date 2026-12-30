@@ -91,8 +91,10 @@ of that stream are compared as a multiset.
 ```json
 {
   "confidence": 0.95,
-  "classes": {"agree": 67, "total": 68, "score": 0.985294, "low": 0.955882, "high": 1.0},
-  "cases":   {"agree": 147, "total": 150, "score": 0.98, "low": 0.953333, "high": 1.0}
+  "classes": {"agree": 67, "total": 68, "score": 0.985294,
+              "low": 0.955882, "high": 1.0},
+  "cases":   {"agree": 147, "total": 150, "score": 0.98,
+              "low": 0.953333, "high": 1.0}
 }
 ```
 

@@ -31,7 +31,8 @@ correct by definition. The candidate is the program under test.
 **Fingerprint.** A string computed from the input and the reference's observation on it:
 
 ```
-status | err: <first stderr line, values replaced by kind> | out: <shape of stdout> | files: <kinds of changes>
+status | err: <first stderr line, values replaced by kind>
+       | out: <shape of stdout> | files: <kinds of changes>
 ```
 
 The stdout shape consists of a bucketed line count and its relation to the number of input

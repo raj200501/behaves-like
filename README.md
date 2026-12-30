@@ -155,7 +155,8 @@ First the thin test set: only the hand-written example inputs of the word-count 
 ```bash
 behaves-like compare \
   --reference "python3 bench/programs/wordcount/reference.py" \
-  --candidate "python3 bench/programs/wordcount/variants/v6_counts_unterminated_line.py" \
+  --candidate \
+    "python3 bench/programs/wordcount/variants/v6_counts_unterminated_line.py" \
   --spec bench/programs/wordcount/spec.toml \
   --seeds bench/programs/wordcount/seeds \
   --only-seeds
@@ -186,7 +187,8 @@ generated inputs:
 ```bash
 behaves-like compare \
   --reference "python3 bench/programs/wordcount/reference.py" \
-  --candidate "python3 bench/programs/wordcount/variants/v6_counts_unterminated_line.py" \
+  --candidate \
+    "python3 bench/programs/wordcount/variants/v6_counts_unterminated_line.py" \
   --spec bench/programs/wordcount/spec.toml \
   --seeds bench/programs/wordcount/seeds \
   --budget 80 --seed 1
