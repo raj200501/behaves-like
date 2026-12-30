@@ -7,19 +7,21 @@ short, one unit per character), then the characters of each short argument.  The
 repeat until a whole round changes nothing.  At that fixpoint the reproducer is one-minimal:
 removing any single remaining unit makes the failure disappear.  Units are arguments, files,
 lines of content longer than ``char_limit`` characters, and characters of everything
-shorter.  Because an option and its value only make sense together, the argument pass also
-tries to remove every two adjacent arguments at once, which the aligned chunks of ddmin can
-miss.
+shorter.  An argument may lose all of its characters: the empty string is an argument too,
+and "any second argument" is a smaller statement than "the second argument ``0``".  Because
+an option and its value only make sense together, the argument pass also tries to remove
+every two adjacent arguments at once, which the aligned chunks of ddmin can miss.
 
 Two inputs that fail for the same reason should end as the same reproducer, so that they
 can be recognized as one finding.  Removal alone does not achieve that: one input keeps a
 file called ``in2.txt`` holding ``3``, the other ``in1.txt`` holding ``m``.  At the fixpoint
 the reproducer is therefore *normalized*, each step again only if the failure stays: an
 input file that an argument names is renamed to ``a``, ``b``, ... (keeping its extension if
-the failure needs it), and every letter and digit of stdin and of the file contents becomes
-``a`` (a digit that cannot becomes ``0``).  Normalization never adds a unit, and another
-round of removal passes follows it, so the result is one-minimal in its final form.
-Arguments that are not file names are left as they are.
+the failure needs it), and every letter and digit of stdin, of the file contents and of the
+operands becomes ``a`` (a digit that cannot becomes ``0``).  Normalization never adds a
+unit, and another round of removal passes follows it, so the result is one-minimal in its
+final form.  Arguments that start with ``-`` are left as they are: they are option names,
+and another letter there is another option.
 
 The failure predicate is supplied by the caller; for divergences it is "the candidate still
 diverges from the reference with the same signature", so shrinking cannot drift from one
@@ -96,6 +98,14 @@ def _with_file(case: Case, name: str, data: bytes) -> Case:
     return Case(case.args, case.stdin, (*others, (name, data)))
 
 
+def _with_stdin_text(case: Case, text: str) -> Case:
+    return _with_stdin(case, bytes_of(text))
+
+
+def _with_file_text(case: Case, name: str, text: str) -> Case:
+    return _with_file(case, name, bytes_of(text))
+
+
 def _with_arg(case: Case, index: int, value: str) -> Case:
     args = list(case.args)
     args[index] = value
@@ -159,12 +169,9 @@ class _Shrinker:
         return data
 
     def _argument(self, case: Case, index: int) -> Case:
-        """Shrink the characters of one argument (never to the empty string)."""
+        """Shrink the characters of one argument, down to the empty string if that still fails."""
         rebuild = functools.partial(_with_arg, case, index)
-        kept = ddmin(
-            list(case.args[index]),
-            lambda part: bool(part) and self.check(rebuild("".join(part))),
-        )
+        kept = ddmin(list(case.args[index]), lambda part: self.check(rebuild("".join(part))))
         return rebuild("".join(kept))
 
     def _pairs(self, case: Case) -> Case:
@@ -197,22 +204,21 @@ class _Shrinker:
                 case = self._argument(case, index)
         return case
 
-    def _plain(self, data: bytes, rebuild: Callable[[bytes], Case]) -> bytes:
-        """Letters and digits of ``data`` replaced by "a" (a digit else by "0") where possible."""
-        text = text_of(data)
+    def _plain(self, text: str, rebuild: Callable[[str], Case]) -> str:
+        """Letters and digits of ``text`` replaced by "a" (a digit else by "0") where possible."""
         plain = "".join("a" if char.isalnum() else char for char in text)
-        if plain == text or self.check(rebuild(bytes_of(plain))):
-            return bytes_of(plain)
+        if plain == text or self.check(rebuild(plain)):
+            return plain
         if len(text) > NORMALIZE_LIMIT:
-            return data
+            return text
         chars = list(text)
         for index, char in enumerate(text):
             for simple in ("a", "0") if char.isdigit() else ("a",) if char.isalpha() else ():
                 trial = [*chars[:index], simple, *chars[index + 1 :]]
-                if char == simple or self.check(rebuild(bytes_of("".join(trial)))):
+                if char == simple or self.check(rebuild("".join(trial))):
                     chars = trial
                     break
-        return bytes_of("".join(chars))
+        return "".join(chars)
 
     def normalize(self, case: Case) -> Case:
         """Give the reproducer fixed file names and characters where the failure allows it."""
@@ -229,11 +235,17 @@ class _Shrinker:
                 if self.check(trial):
                     case = trial
                     break
-        case = _with_stdin(case, self._plain(case.stdin, functools.partial(_with_stdin, case)))
+        stdin = self._plain(text_of(case.stdin), functools.partial(_with_stdin_text, case))
+        case = _with_stdin_text(case, stdin)
         for name in [name for name, _ in case.files]:
-            content = dict(case.files)[name]
-            case = _with_file(
-                case, name, self._plain(content, functools.partial(_with_file, case, name))
+            rebuild = functools.partial(_with_file_text, case, name)
+            case = rebuild(self._plain(text_of(dict(case.files)[name]), rebuild))
+        files = {name for name, _ in case.files}
+        for index, arg in enumerate(case.args):
+            if arg.startswith("-") or arg in files:
+                continue
+            case = _with_arg(
+                case, index, self._plain(arg, functools.partial(_with_arg, case, index))
             )
         return case
 

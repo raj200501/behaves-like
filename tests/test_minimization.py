@@ -174,3 +174,34 @@ def test_normalized_reproducers_still_fail_and_are_one_minimal(
     for index in range(len(text)):  # the units of content are characters, not bytes
         shorter = (text[:index] + text[index + 1 :]).encode("utf-8", "surrogateescape")
         assert not fails(Case(shrunk.args, shorter, shrunk.files))
+
+
+def test_an_argument_shrinks_to_the_empty_string_when_its_content_does_not_matter() -> None:
+    def fails(case: Case) -> bool:  # a second argument after a first one without "%"
+        return len(case.args) >= 2 and "%" not in case.args[0]
+
+    one = minimize_case(Case(("d", "0")), fails)
+    other = minimize_case(Case(("xyz", "2", "7")), fails)
+    assert one.case == other.case == Case(("", ""))
+    assert one.one_minimal and one.size == 2
+
+
+def test_operands_are_normalized_and_options_are_not() -> None:
+    def fails(case: Case) -> bool:
+        if len(case.args) != 2 or case.args[0] != "-D":
+            return False
+        name, equals, value = case.args[1].partition("=")
+        return name.isalpha() and bool(equals) and bool(value)
+
+    result = minimize_case(Case(("-D", "name=World", "x")), fails)
+    assert result.case == Case(("-D", "a=a")) and result.one_minimal
+
+
+def test_an_operand_keeps_the_characters_the_failure_needs() -> None:
+    def fails(case: Case) -> bool:
+        if len(case.args) != 3 or case.args[0] != "-k":
+            return False
+        return case.args[1].strip("0").isdigit() and case.args[2][:1].isupper()
+
+    result = minimize_case(Case(("-k", "77", "Zed")), fails)
+    assert result.case == Case(("-k", "7", "Z")) and result.one_minimal

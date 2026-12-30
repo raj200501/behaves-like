@@ -41,12 +41,14 @@ def _observation_line(obs: Observation) -> str:
 
 
 def _finding_lines(index: int, finding: Finding) -> list[str]:
-    classes = " ".join(finding.class_ids)
+    classes = " ".join(finding.class_ids[:6])
+    if len(finding.class_ids) > 6:
+        classes += f" and {len(finding.class_ids) - 6} more"
     minimal = "one-minimal" if finding.one_minimal else "not minimized"
     lines = [
         f"[{index}] {finding.signature}",
         f"    seen on {finding.inputs_with_signature} input(s)"
-        + (f" in class(es) {classes}" if classes else ""),
+        + (f" in {len(finding.class_ids)} class(es): {classes}" if classes else ""),
         f"    reproducer ({finding.size} units, from {finding.original_size}, {minimal}): "
         + finding.case.describe(),
     ]

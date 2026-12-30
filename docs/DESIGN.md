@@ -275,10 +275,17 @@ one failing input shrinks to a file `in2.txt` containing `3`, another to `in1.tx
 containing `m`, and the report lists one defect twice. At the fixpoint the reproducer is
 therefore normalized, each step only if the divergence stays: an input file that an
 argument names is renamed to `a`, `b`, ... (with its extension if the divergence needs
-it), and every letter and digit of standard input and of the file contents becomes `a`,
-or `0` for a digit that cannot become a letter. Another round of removal passes follows,
-so one-minimality holds for the final form. Arguments other than file names are not
-touched: replacing characters of an option would test a different interface.
+it), and every letter and digit of standard input, of the file contents and of the
+operands becomes `a`, or `0` for a digit that cannot become a letter. Another round of
+removal passes follows, so one-minimality holds for the final form. Arguments that start
+with `-` are not touched: another letter there is another option.
+
+**An argument may shrink to the empty string.** An earlier revision kept at least one
+character of every argument. Comparing the installed `printf` implementations showed the
+cost: "a second argument is ignored with a warning in one implementation and silently in
+the other" was reported twice, once with the reproducer `["", "2"]` and once with
+`["d", "0"]`. The empty string is a legal argument and the smaller statement, so both
+now shrink to `["", ""]`.
 
 Up to two failing inputs per signature are minimized, smallest first; findings are then
 deduplicated by reproducer and signature, which after normalization merges inputs that
