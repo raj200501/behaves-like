@@ -360,18 +360,22 @@ def test_a_time_budget_is_recorded_as_one(
     capsys: pytest.CaptureFixture[str], reference_cmd: str, tmp_path: Path
 ) -> None:
     suite_path = tmp_path / "suite.json"
+    # A limit of a nanosecond has passed before a second input is drawn, and the first input
+    # always runs: exactly one input on any machine, with no stopwatch in the test.
+    brief = "0.000000001"
     code, _, _ = run(
-        capsys, "explore", "--reference", reference_cmd, "--time", "1", "-o", suite_path, *FAST
+        capsys, "explore", "--reference", reference_cmd, "--time", brief, "-o", suite_path, *FAST
     )
-    config = json.loads(suite_path.read_text())["config"]
-    assert code == 0 and config["time_limit"] == 1.0 and config["budget"] is None
+    suite = json.loads(suite_path.read_text())
+    assert code == 0 and len(suite["cases"]) == 1
+    assert suite["config"]["time_limit"] == 1e-9 and suite["config"]["budget"] is None
 
     base = ("compare", "--reference", reference_cmd, "--candidate", reference_cmd)
-    code, out, _ = run(capsys, *base, "--time", "1", "--no-out", "--format", "json", *FAST)
+    code, out, _ = run(capsys, *base, "--time", brief, "--no-out", "--format", "json", *FAST)
     report = json.loads(out)
     assert code == 0 and report["agrees"] is True
-    assert report["config"]["time_limit"] == 1.0 and report["config"]["budget"] is None
-    assert 2 <= report["strength"]["inputs"] < 2000
+    assert report["config"]["time_limit"] == 1e-9 and report["config"]["budget"] is None
+    assert report["strength"]["inputs"] == 1
 
     code, out, _ = run(capsys, *base, "--budget", "12", "--no-out", "--format", "json", *FAST)
     config = json.loads(out)["config"]

@@ -38,8 +38,9 @@ def test_generation_needs_a_budget_or_a_time_limit(reference_cmd: str, fast: Run
         explore(reference_cmd, fast, budget=None)
     suite = explore(reference_cmd, fast, budget=None, time_limit=0.5)
     assert suite.cases and suite.config["budget"] is None and suite.config["time_limit"] == 0.5
-    both = explore(reference_cmd, fast, budget=3, time_limit=60)
-    assert len(both.cases) == 3 and both.config["budget"] == 3 and both.config["time_limit"] == 60
+    # a limit no machine reaches, so that the budget is what ends the generation
+    both = explore(reference_cmd, fast, budget=3, time_limit=1e9)
+    assert len(both.cases) == 3 and both.config["budget"] == 3 and both.config["time_limit"] == 1e9
 
 
 def test_a_smaller_budget_is_a_prefix_of_a_larger_one(
@@ -78,8 +79,14 @@ def test_only_seeds_runs_nothing_else(reference_cmd: str, seeds_dir: Path, fast:
 
 
 def test_time_limit_stops_generation(reference_cmd: str, fast: RunConfig) -> None:
-    suite = explore(reference_cmd, fast, budget=100_000, time_limit=1.0)
-    assert 3 <= len(suite.cases) < 2000
+    """Decided without a stopwatch: the limit has passed before a second input is drawn.
+
+    The first input always runs, whatever the limit and however slow the machine, and its
+    runs take longer than a nanosecond.  So the suite has exactly one input, where the
+    budget would allow 100000.
+    """
+    suite = explore(reference_cmd, fast, budget=100_000, time_limit=1e-9)
+    assert len(suite.cases) == 1 and suite.config["time_limit"] == 1e-9
 
 
 PID_PROGRAM = """

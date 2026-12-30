@@ -71,7 +71,7 @@ EXTRA_RUNS = 3  # further reference runs of an input with a line of a form that 
 @dataclass(frozen=True)
 class ExploreConfig:
     budget: int | None = 200  # number of distinct inputs to run; None: until the time limit
-    time_limit: float | None = None  # stop after this many seconds, when given
+    time_limit: float | None = None  # stop after this many seconds (and at least one input)
     seed: int = 0
     strategy: str = "novelty"
     clock_wait: float = 1.1  # seconds between the reference runs of clock-dependent output
@@ -282,7 +282,11 @@ def explore_reference(
     clock_inputs = 0
     duplicates = 0
     while len(suite.cases) < budget:
-        if config.time_limit is not None and time.monotonic() - started >= config.time_limit:
+        # the first input always runs: a slow machine gets a small suite, never an empty one
+        out_of_time = (
+            config.time_limit is not None and time.monotonic() - started >= config.time_limit
+        )
+        if out_of_time and suite.cases:
             break
         if pending:
             case, origin, parent = pending.pop(0), "seed", None
