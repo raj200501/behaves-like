@@ -44,6 +44,10 @@ All notable changes to this project are recorded here. The format follows
   a small suite and never an empty one.
 - The report says why entries with the same kind of difference stay separate when their
   minimized inputs differ.
+- `docs/PAPER.md`, a short technical report; a test requires its numbers to be those of
+  the committed results.
+- The README states that a program's own name is compared like any other output, and what
+  that means for a candidate under another file name.
 - A results figure, `bench/results/detection.svg`, drawn from the committed results by
   `python3 -m behaves_like.figure`; a test fails when the figure is stale.
 - Property tests run the same examples on every machine; a randomized run prints the seed

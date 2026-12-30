@@ -50,18 +50,18 @@ the kinds of file changes. Inputs with the same fingerprint form a class.
 **Measured masking.** The reference runs at least twice on every input, in scratch
 directories with different names. Where two runs differ, a typed mask (timestamp, path,
 number, address-like token, unordered lines) is learned together with the evidence for
-it, and it applies only where the variation was seen. Variation that no mask type explains
-marks the input as flaky, and such an input is not scored. Nothing is masked without a
-measurement.
+it, and a mask is no wider than the values that were seen to vary. Variation that no mask
+type explains marks the input as flaky, and such an input is not scored. Nothing is
+masked without a measurement.
 
 **Comparison and minimization.** The candidate runs once per input and is compared under
 the masks. Differences are typed, and the set of difference kinds is the signature of a
-divergence. Up to two failing inputs per signature are shrunk by delta debugging [1]
-toward a reproducer from which no single unit can be removed, and findings are
-deduplicated by reproducer and signature.
+divergence. Up to two failing inputs per signature are shrunk by delta debugging, the
+simplification of failure-inducing input [1], toward a reproducer from which no single
+unit can be removed, and findings are deduplicated by reproducer and signature.
 
 **Score.** The headline is the share of behavior classes on which the candidate agrees on
-every input, with a bootstrap interval [4], next to the share of inputs. When nothing
+every input, with a bootstrap interval [3], next to the share of inputs. When nothing
 disagrees, the report gives the largest share of disagreeing classes that the number of
 classes exercised is still compatible with.
 
@@ -70,7 +70,7 @@ classes exercised is still compatible with.
 The fixtures under `bench/programs` are eight text utilities written for this
 repository. Each has a reference, variants with one planted divergence each, and
 equivalent implementations that must not be flagged; planting one difference per variant
-follows the idea of mutation analysis [2]. All numbers come from one command,
+follows the idea of mutation analysis. All numbers come from one command,
 
 ```bash
 behaves-like bench --budget 400 --runs 3
@@ -86,17 +86,18 @@ Share of the 91 planted divergences detected within an input budget:
 | random | 0.615 | 0.700 | 0.802 | 0.865 | 0.890 |
 
 - **Feedback does not pay off in detection.** The novelty strategy exercises more
-  behavior classes at 400 inputs (130.083 against 123.000) but detects no more planted
-  divergences than the random baseline.
+  behavior classes per program at 400 inputs (130.083 against 123.000 on average) but
+  detects no more planted divergences than the random baseline.
 - **Subtle divergences are missed more often.** At 400 inputs the novelty strategy
   detects 1.000, 0.939 and 0.753 of the divergences of subtlety 1, 2 and 3. Of the 91
   divergences, 77 are detected in every run of both strategies and 7 in no run; each of
-  the seven needs a particular combination or value that generation does not draw.
+  the seven needs a combination or a value that independent draws from the grammar
+  produce only by chance.
 - **Masking removes the false alarms.** Over 60 gradings of equivalent implementations
   with 24000 inputs, no grading is flagged under the learned masks, with or without
   confirmation runs. On raw output 36 gradings and 2494 inputs are flagged.
-- **Intervals narrow with the budget.** The mean width of the interval of the class score
-  falls from 0.273 at 25 inputs to 0.105 at 400.
+- **Intervals narrow with the budget.** For divergent candidates the mean width of the
+  interval of the class score falls from 0.273 at 25 inputs to 0.105 at 400.
 - **Reproducers are small.** 140 findings for 81 variants have a median size of 13.000
   units, from a median of 48.000 before shrinking; 131 of 140 are one-minimal.
 
@@ -122,28 +123,28 @@ coreutils program; the reports are in
 
 ## 5 Related work
 
-Using one program as the oracle for another is known as differential testing, and
-drawing inputs at random to check a stated property is the approach of property-based
-testing tools; this report names both ideas without a reference, because no source for
-them was at hand to check. Shrinking a failing input while the failure persists is delta
-debugging [1]. Measuring a test by the planted defects it detects is mutation analysis
-[2]. Rewarding an input for showing behavior that was not seen before, and not for
-progress toward a goal, is the idea of novelty search [3]; here it is applied to
+Using one program as the oracle for another is known as differential testing, drawing
+inputs at random to check a stated property is the approach of property-based testing
+tools, and measuring a test by the planted defects it detects is known as mutation
+analysis. This report names these three ideas without a reference, because no source for
+them could be checked while it was written. Shrinking a failing input while the failure
+persists is the simplification of failure-inducing input [1], commonly called delta
+debugging. Rewarding an input for showing behavior that was not seen before, and not for
+progress toward an objective, is the idea of novelty search [2]; here it is applied to
 fingerprints of the reference's behavior, and on these fixtures it does not detect more
-than random generation. The intervals are bootstrap intervals [4].
+than random generation. The intervals are bootstrap intervals [3].
 
 ## References
 
-The bibliographic details below were checked against the registration record of each DOI
-(Crossref) on 2026-12-30. The texts themselves were not opened for this report, so each
-is cited only for the idea that its title names.
+What was opened and checked for this report, on 2026-12-30, is the registration record
+of each DOI (Crossref): the bibliographic details of all three, and the abstracts of [2]
+and [3]. The full texts were not opened, so each is cited only for the idea that its
+title or abstract names.
 
 1. A. Zeller and R. Hildebrandt. Simplifying and isolating failure-inducing input. *IEEE
    Transactions on Software Engineering* 28(2), 183-200, 2002. doi:10.1109/32.988498
-2. R. A. DeMillo, R. J. Lipton and F. G. Sayward. Hints on test data selection: help for
-   the practicing programmer. *Computer* 11(4), 34-41, 1978. doi:10.1109/C-M.1978.218136
-3. J. Lehman and K. O. Stanley. Abandoning objectives: evolution through the search for
+2. J. Lehman and K. O. Stanley. Abandoning objectives: evolution through the search for
    novelty alone. *Evolutionary Computation* 19(2), 189-223, 2011.
    doi:10.1162/EVCO_a_00025
-4. B. Efron. Bootstrap methods: another look at the jackknife. *The Annals of Statistics*
+3. B. Efron. Bootstrap methods: another look at the jackknife. *The Annals of Statistics*
    7(1), 1-26, 1979. doi:10.1214/aos/1176344552
