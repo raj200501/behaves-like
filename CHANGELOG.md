@@ -53,6 +53,9 @@ All notable changes to this project are recorded here. The format follows
   backslash and double quote are escaped, invisible characters appear as their bytes.
 - Exit status 2 for every internal error and for malformed suite and case files, which
   are checked when they are loaded; status 1 only ever means that the candidate diverges.
+- An input file whose name the file system refuses (`.`, a trailing `/`, a name that is
+  too long or lies below another input file) is left out of the run instead of ending the
+  whole operation with an internal error.
 - `docs/METHOD.md`: definitions, procedure, statistics, evaluation protocol and threats to
   validity.
 - GitHub Actions workflow: ruff, mypy --strict, tests on Python 3.11 and 3.12, benchmark

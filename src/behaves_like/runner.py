@@ -206,10 +206,15 @@ def run_case(
             if not _safe_relative(name):
                 continue
             path = os.path.join(work, name)
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "wb") as handle:
-                handle.write(content)
-            os.chmod(path, 0o644)
+            try:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "wb") as handle:
+                    handle.write(content)
+                os.chmod(path, 0o644)
+            except (OSError, ValueError):
+                # A name that cannot be a file here: ".", one that ends in "/", one that is
+                # too long, or one below another input file.  The program runs without it.
+                continue
         before = _snapshot(work, config)
         stdin_path = os.path.join(root, "stdin")
         with open(stdin_path, "wb") as handle:

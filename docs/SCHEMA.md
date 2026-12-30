@@ -26,7 +26,7 @@ and otherwise an object `{"base64": "..."}`.
 |---|---|---|
 | `args` | list of strings | command-line arguments after the command |
 | `stdin` | bytes | standard input; omitted when empty |
-| `files` | object: name to bytes | files created in the working directory before the run; omitted when there are none |
+| `files` | object: name to bytes | files created in the working directory before the run; omitted when there are none. Names are relative paths; a name that is absolute, contains `..` or cannot be created is left out of the run |
 
 ### Observation (`expected`, `actual`)
 

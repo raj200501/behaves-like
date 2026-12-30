@@ -5,7 +5,8 @@ import sys
 import time
 from pathlib import Path
 
-from hypothesis import given
+import pytest
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from behaves_like.model import Case, FileChange, FileState, Observation, RunConfig
@@ -119,6 +120,41 @@ def test_writes_outside_the_scratch_directory_are_flagged() -> None:
     code = "import os; open(os.path.join(os.environ['HOME'], 'note.txt'), 'w').write('x')"
     obs = run_py(code)
     assert obs.escapes == ("~/note.txt",) and obs.files == ()
+
+
+LISTING = "import os; print(sorted(os.listdir('.')))"
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        (("a", b"x"), ("a/b", b"y")),  # one name as a file and as a directory
+        (("n" * 300, b"x"),),  # longer than a file name may be
+        ((".", b"x"),),
+        (("dir/", b"x"),),
+        (("../up.txt", b"x"),),
+        (("/absolute.txt", b"x"),),
+    ],
+)
+def test_an_input_file_that_cannot_be_created_is_left_out(
+    files: tuple[tuple[str, bytes], ...],
+) -> None:
+    obs = run_py(LISTING, Case(files=(*files, ("ok.txt", b"1"))))
+    assert obs.status == "exit:0" and b"'ok.txt'" in obs.stdout and obs.files == ()
+    assert not os.path.exists("/absolute.txt")
+
+
+@settings(max_examples=40, deadline=None)
+@given(
+    st.dictionaries(
+        st.text(alphabet="ab/.\x00é", max_size=6) | st.text(max_size=300),
+        st.binary(max_size=8),
+        max_size=4,
+    )
+)
+def test_any_input_file_names_give_an_observation(files: dict[str, bytes]) -> None:
+    obs = run_py("print('ran')", Case(files=tuple(files.items())))
+    assert (obs.status, obs.stdout) == ("exit:0", b"ran\n")
 
 
 def test_scratch_path_is_canonicalized_for_storage() -> None:

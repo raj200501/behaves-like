@@ -23,6 +23,16 @@ nothing else is passed through except variables set in the spec or the run confi
 This removes the most common sources of accidental difference between two runs (locale,
 time zone, leftover files) before any masking is needed.
 
+**Input files stay inside `work`, and a name that cannot be a file is left out.** The name
+of an input file is a relative path. A name that is absolute or contains `..` is never
+created, whether it comes from a mutation or from a suite file written by someone else: a
+replayed suite must not be able to write outside the run root. A name the file system
+refuses (`.`, a name that ends in `/`, one longer than a file name may be, one that lies
+below another input file) is left out in the same way, and the program runs without that
+file. The alternative, rejecting the whole input, would make one mutated name abort an
+exploration; a program that is told to read a file that is not there has behavior worth
+comparing.
+
 **Standard input is a regular file, never a terminal or an open pipe.** A program that
 reads standard input gets end-of-file after the supplied bytes. A program that insists on a
 terminal (`/dev/tty`) fails to open it, because the run is its own session without a
