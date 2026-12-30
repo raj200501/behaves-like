@@ -269,3 +269,13 @@ def test_a_damaged_suite_is_rejected_when_loaded_or_can_be_graded(tmp_path: Path
         json.loads(render(report, "json"))
         graded += 1
     assert rejected > 20 and graded > 20
+
+
+def test_a_value_that_never_varied_on_the_reference_is_compared_exactly(tmp_path: Path) -> None:
+    """Nothing is masked without evidence, even where a person would guess a duration."""
+    reference = script(tmp_path, "steady.py", "print('sorted 2 lines in 0.023 ms')")
+    slower = script(tmp_path, "slower.py", "print('sorted 2 lines in 0.030 ms')")
+    seeds = seeds_in(tmp_path, b"a\n")
+    report = api.compare(reference, slower, seeds=seeds, only_seeds=True, use_help=False, run=RUN)
+    assert not report.suite.all_masks() and not report.agrees
+    assert [finding.signature for finding in report.findings] == ["stdout:content"]

@@ -595,9 +595,14 @@ the evaluation protocol.
   detected. Run untrusted candidates inside a container or a virtual machine.
 - Only variation that shows within a session is measured. Output that depends on the date
   or the hour does not vary between two runs a second apart; a suite replayed later then
-  reports that line as a divergence. The mask types are timestamp, path, number,
-  address-like token and line order; any other variation makes the input flaky and
-  unscored.
+  reports that line as a divergence. A duration printed with few digits can come out equal
+  in every reference run of an input; then no mask is learned, and an equivalent
+  implementation that takes a little longer is reported as diverging on that input. This
+  happened in one CI run, on an input of the line-sort fixture that asks for its timing
+  line, in a small suite built from the fixture's example inputs only; the benchmark
+  suites, with 400 inputs each, did not show it (false-alarm table). The mask types are
+  timestamp, path, number, address-like token and line order; any other variation makes
+  the input flaky and unscored.
 - The candidate is run once per input. A candidate whose own output varies is reported as
   diverging on the runs where it differs, and such divergences may not reproduce.
 - Programs get standard input from a file and no terminal. Interactive programs, programs

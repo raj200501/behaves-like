@@ -31,6 +31,22 @@ def command(base: Path, relative: str) -> str:
     return f"{sys.executable} {base / relative}"
 
 
+def run_dependent_only(case: Case, signature: str, declared: dict[str, str]) -> bool:
+    """Whether a difference is confined to output that the manifest declares run-dependent.
+
+    A value such as a duration can come out equal in every reference run of a short test;
+    then no mask is learned for it, and an equivalent implementation whose value differs
+    is reported.  That is the tool working as designed (nothing is masked without
+    evidence), not a defect of the fixture, so this check of the fixtures leaves it out.
+    """
+    streams = {
+        stream
+        for flag, stream in declared.items()
+        if any(arg == flag or arg.startswith(flag + "=") for arg in case.args)
+    }
+    return bool(streams) and all(part.split(":")[0] in streams for part in signature.split(";"))
+
+
 def test_there_are_fixture_programs() -> None:
     assert len(MANIFESTS) >= 8
     assert all(load(path)["name"] == path.parent.name for path in MANIFESTS)
@@ -76,12 +92,17 @@ def test_witnesses_diverge_and_equivalents_agree(path: Path, tmp_path: Path) -> 
         actual = run_case(command(base, candidate["path"]), entry.case, RUN)
         found = compare_observations(entry.expected, actual, suite.masks_for(entry))
         assert found is not None, f"{candidate['id']}: the witness does not show a divergence"
+    declared = {e["feature"].split()[0]: e["stream"] for e in manifest["nondeterminism"]}
     for candidate in equivalent:
         report = api.grade(
             suite, command(base, candidate["path"]), reference=reference, minimize=False
         )
-        problems = [f"{f.case.describe()}: {f.divergence.describe()}" for f in report.findings]
-        assert report.agrees, f"{candidate['id']} diverges: {problems}"
+        problems = [
+            f"{f.case.describe()}: {f.divergence.describe()}"
+            for f in report.findings
+            if not run_dependent_only(f.case, f.signature, declared)
+        ]
+        assert not problems, f"{candidate['id']} diverges: {problems}"
 
 
 def test_an_example_in_the_spec_reaches_a_combination_that_generation_missed(
@@ -109,3 +130,13 @@ def test_an_example_in_the_spec_reaches_a_combination_that_generation_missed(
     finding = report.findings[0]
     assert finding.signature == "stdout:content" and finding.one_minimal
     assert finding.case.args.count("-D") == 2  # both definitions are needed
+
+
+def test_a_run_dependent_difference_is_only_excused_where_the_manifest_declares_it() -> None:
+    declared = {"--stats": "stderr"}
+    stats = Case(args=("-u", "--stats"), stdin=b"a\na\n")
+    assert run_dependent_only(stats, "stderr:content", declared)
+    assert not run_dependent_only(stats, "stderr:content;stdout:content", declared)
+    assert not run_dependent_only(stats, "status:exit:0->exit:1", declared)
+    assert not run_dependent_only(Case(args=("-u",)), "stderr:content", declared)
+    assert not run_dependent_only(stats, "stderr:content", {})
