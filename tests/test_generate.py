@@ -181,3 +181,31 @@ def test_grammar_without_flags_or_stdin_still_generates() -> None:
     assert sum(not case.args for case in generated) > 150
     rng = random.Random(1)
     assert mutate_case(Case(), empty, rng) == Case()
+
+
+def test_required_flag_is_nearly_always_present() -> None:
+    grammar = Grammar(
+        flags=(
+            FlagSpec(("-f", "--fields"), ValueSpec("string", examples=("1", "2-")), required=True),
+            FlagSpec(("-s",)),
+        ),
+        stdin_format="lines",
+    )
+    generated = cases(9, 400, grammar)
+    with_fields = sum(any(arg.startswith(("-f", "--fields")) for arg in c.args) for c in generated)
+    assert 360 <= with_fields < 400  # present almost always, absent often enough to test that
+
+
+def test_example_lines_make_up_most_of_line_content() -> None:
+    lines = ("2024-02-29", "31.01.2021", "1999-12-31")
+    grammar = Grammar(stdin_format="lines", words=("pear",), lines=lines)
+    produced = [
+        line
+        for case in cases(11, 200, grammar)
+        for line in case.stdin.decode("utf-8", "surrogateescape").split("\n")
+        if line
+    ]
+    share = sum(line in lines for line in produced) / len(produced)
+    assert 0.5 < share < 0.9  # most lines are well-formed, the rest still probe other input
+    tabular = Grammar(stdin_format="csv", lines=lines)
+    assert not any(case.stdin.startswith(b"2024-02-29\n31.01") for case in cases(11, 50, tabular))

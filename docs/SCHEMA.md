@@ -132,7 +132,7 @@ generator.
 | `schema` | string | `behaves-like/suite/1` |
 | `reference` | string | the command the suite was built from |
 | `config` | object | `seed`, `budget`, `strategy`, `clock_wait`, `run` |
-| `grammar` | object | the interface as understood: `flags`, `positionals`, `stdin`, `words`, `env`, `seeds` (a count), `notes` |
+| `grammar` | object | the interface as understood: `flags`, `positionals`, `stdin`, `words`, `lines`, `env`, `seeds` (a count), `notes` |
 | `classes` | list | `id`, `fingerprint`, `masks` (masks shared by the inputs of the class) |
 | `cases` | list | inputs in the order they were run (below) |
 | `notes` | list of strings | remarks about the exploration |

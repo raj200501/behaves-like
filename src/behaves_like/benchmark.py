@@ -7,6 +7,11 @@ how many planted divergences are detected within a given input budget, how many 
 alarms the equivalent implementations raise with and without masking, how small the
 minimized reproducers are, how wide the score intervals are, and how long it all takes.
 
+Candidates are graded the way ``behaves-like compare`` grades them: against the suite, with
+the reference at hand, so a divergence that consists only of values or line order is first
+confirmed by further reference runs.  Minimization is left out of that step; reproducers
+are measured separately on one suite per program.
+
 Detection at budget ``b`` is read off the first ``b`` inputs of one run at the largest
 budget.  The generator is sequential and does not look at the budget, so those are exactly
 the inputs a budget-``b`` run produces.
@@ -31,8 +36,8 @@ from behaves_like.comparison import compare_observations
 from behaves_like.discover import build_grammar
 from behaves_like.exploration import STRATEGIES, ExploreConfig, explore_reference
 from behaves_like.model import RunConfig
-from behaves_like.score import score_outcomes
-from behaves_like.suite import Suite, run_suite
+from behaves_like.score import saturation, score_outcomes
+from behaves_like.suite import Suite
 
 BENCH_SCHEMA = "behaves-like/bench/1"
 GRID = (25, 50, 100, 200, 400, 800)
@@ -47,9 +52,16 @@ def _mean(values: list[float]) -> float | None:
 
 
 def _evaluate_candidate(
-    suite: Suite, candidate: dict[str, Any], directory: Path, jobs: int, budgets: list[int]
+    suite: Suite,
+    candidate: dict[str, Any],
+    directory: Path,
+    reference: str,
+    jobs: int,
+    budgets: list[int],
 ) -> dict[str, Any]:
-    results = run_suite(suite, _command(directory / candidate["path"]), jobs=jobs)
+    command = _command(directory / candidate["path"])
+    report = grade(suite, command, reference=reference, jobs=jobs, minimize=False)
+    results = report.results
     failing = [i + 1 for i, r in enumerate(results) if not r.case.flaky and not r.agrees]
     raw_failing = sum(
         1
@@ -74,6 +86,7 @@ def _evaluate_candidate(
         "first_failure": failing[0] if failing else None,
         "failing_inputs": len(failing),
         "failing_inputs_unmasked": raw_failing,
+        "confirmation_runs": report.reference_runs - suite.reference_runs,
         "budgets": per_budget,
     }
 
@@ -103,7 +116,8 @@ def _evaluate_program(
     for (strategy, seed), (suite, seconds) in zip(tasks, suites, strict=True):
         started = time.monotonic()
         candidates = [
-            _evaluate_candidate(suite, c, directory, jobs, budgets) for c in manifest["candidates"]
+            _evaluate_candidate(suite, c, directory, reference, jobs, budgets)
+            for c in manifest["candidates"]
         ]
         ids = [c.class_id for c in suite.cases]
         entries.append(
@@ -113,8 +127,10 @@ def _evaluate_program(
                 "inputs": len(suite.cases),
                 "flaky_inputs": sum(1 for c in suite.cases if c.flaky),
                 "classes": {str(b): len(set(ids[:b])) for b in budgets},
+                "saturation": saturation(ids, 100),
                 "masks": sorted({f"{m.kind} in {m.stream}" for _, m in suite.all_masks()}),
                 "reference_runs": suite.reference_runs,
+                "confirmation_runs": sum(c["confirmation_runs"] for c in candidates),
                 "explore_seconds": round(seconds, 2),
                 "replay_seconds": round(time.monotonic() - started, 2),
                 "candidates": candidates,
@@ -189,6 +205,38 @@ def summarize(programs: list[dict[str, Any]], budgets: list[int]) -> dict[str, A
         summary["classes"][strategy] = {
             str(b): _mean([float(r["classes"][str(b)]) for r in runs]) for b in budgets
         }
+        windows = max(len(r["saturation"]) for r in runs)
+        summary.setdefault("saturation", {})[strategy] = [
+            _mean([float(r["saturation"][i]) for r in runs if i < len(r["saturation"])])
+            for i in range(windows)
+        ]
+    summary["programs"] = []
+    for program in programs:
+        row: dict[str, Any] = {"name": program["name"], "variants": program["candidates"]}
+        for strategy in STRATEGIES:
+            runs = [r for r in program["runs"] if r["strategy"] == strategy]
+            row[strategy] = {
+                "detected": _mean(
+                    [
+                        float(
+                            sum(
+                                1
+                                for c in r["candidates"]
+                                if c["truth"] == "divergent" and c["first_failure"] is not None
+                            )
+                        )
+                        for r in runs
+                    ]
+                ),
+                "classes": _mean([float(max(r["classes"].values())) for r in runs]),
+                "equivalents_flagged": sum(
+                    1
+                    for r in runs
+                    for c in r["candidates"]
+                    if c["truth"] == "equivalent" and c["failing_inputs"] > 0
+                ),
+            }
+        summary["programs"].append(row)
     all_runs = [r for p in programs for r in p["runs"]]
     equivalent = [c for r in all_runs for c in r["candidates"] if c["truth"] == "equivalent"]
     summary["false_alarms"] = {
@@ -232,7 +280,7 @@ def summarize(programs: list[dict[str, Any]], budgets: list[int]) -> dict[str, A
             "one_minimal": sum(1 for f in reproducers if f["one_minimal"]),
             "median_tests": statistics.median(f["tests"] for f in reproducers),
         }
-    reference_runs = sum(r["reference_runs"] for r in all_runs)
+    reference_runs = sum(r["reference_runs"] + r["confirmation_runs"] for r in all_runs)
     candidate_runs = sum(r["inputs"] * len(r["candidates"]) for r in all_runs)
     seconds = sum(r["explore_seconds"] + r["replay_seconds"] for r in all_runs)
     summary["time"] = {
@@ -299,6 +347,35 @@ def render_markdown(result: dict[str, Any]) -> str:
     for strategy in STRATEGIES:
         row = [_fmt(summary["classes"][strategy][b]) for b in budgets]
         lines.append(f"| {strategy} | " + " | ".join(row) + " |")
+    windows = len(summary["saturation"][STRATEGIES[0]])
+    spans = [f"{i * 100 + 1}-{min((i + 1) * 100, config['budget'])}" for i in range(windows)]
+    lines += [
+        "",
+        "New behavior classes per hundred inputs (saturation; mean over programs and runs):",
+        "",
+        "| strategy | " + " | ".join(spans) + " |",
+        "|---|" + "---|" * len(spans),
+    ]
+    for strategy in STRATEGIES:
+        row = [_fmt(value) for value in summary["saturation"][strategy]]
+        lines.append(f"| {strategy} | " + " | ".join(row) + " |")
+    lines += [
+        "",
+        f"Per program at budget {budgets[-1]} (mean over {config['runs']} runs): planted "
+        "divergences detected and behavior classes exercised.",
+        "",
+        "| program | variants | detected, novelty | detected, random | classes, novelty "
+        "| classes, random |",
+        "|---|---|---|---|---|---|",
+    ]
+    for program in summary["programs"]:
+        lines.append(
+            f"| {program['name']} | {program['variants']['divergent']} | "
+            + " | ".join(_fmt(program[st]["detected"]) for st in STRATEGIES)
+            + " | "
+            + " | ".join(_fmt(program[st]["classes"]) for st in STRATEGIES)
+            + " |"
+        )
     alarms = summary["false_alarms"]
     lines += [
         "",

@@ -30,6 +30,7 @@ delimiter = ";"
 
 [[flag]]
 names = ["-n"]
+required = true
 
 [[flag]]
 names = ["--sep"]
@@ -122,6 +123,7 @@ def test_spec_file_is_read_completely(tmp_path: Path) -> None:
         "--width": "int",
         "--mode": "choice",
     }
+    assert [flag.required for flag in grammar.flags] == [True, False, False, False]
     width = next(f for f in grammar.flags if "-w" in f.names).value
     assert width is not None and (width.min, width.max) == (1.0, 12.0)
     assert (grammar.stdin_format, grammar.stdin_delimiter) == ("delimited", ";")
@@ -144,6 +146,8 @@ def test_json_spec_is_equivalent_to_toml(tmp_path: Path) -> None:
     [
         (("version = 1", "version = 7"), "version must be 1"),
         (('names = ["-n"]', 'names = ["-n"]\ncolour = "red"'), "unknown key(s): colour"),
+        (("required = true", 'required = "yes"'), "required must be true or false"),
+        (('words = ["alpha", "beta"]', 'lines = ["a\\nb"]'), "lines must not contain line breaks"),
         (('value = "int"', 'value = "integer"'), "value must be one of"),
         (('choices = ["plain", "boxed"]', "choices = []"), "no choices"),
         (("min = 1\nmax = 12", "min = 13\nmax = 12"), "min greater than max"),

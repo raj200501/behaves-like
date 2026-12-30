@@ -30,7 +30,7 @@ from behaves_like.runner import run_case
 SPEC_VERSION = 1
 _TOP_KEYS = {"version", "help", "stdin", "flag", "positional", "tokens", "env", "example"}
 _VALUE_KEYS = {"value", "choices", "examples", "chars", "role", "format", "delimiter"}
-_FLAG_KEYS = _VALUE_KEYS | {"names", "min", "max"}
+_FLAG_KEYS = _VALUE_KEYS | {"names", "min", "max", "required"}
 _POSITIONAL_KEYS = _VALUE_KEYS | {"name", "min", "max", "value_min", "value_max"}
 _IGNORED_FLAGS = {"-h", "--help", "--version", "-V"}
 _INT_NAMES = {
@@ -167,8 +167,12 @@ def load_spec(path: Path) -> Grammar:
         if taken & set(names):
             raise SpecError(f"{path}: {where} repeats {', '.join(sorted(taken & set(names)))}")
         taken.update(names)
-        value = _value_spec(path, where, table, table.get("min"), table.get("max"), None)
-        flags.append(FlagSpec(names, value, "spec"))
+        required = table.get("required", False)
+        if not isinstance(required, bool):
+            raise SpecError(f"{path}: {where} required must be true or false")
+        value_table = {key: item for key, item in table.items() if key != "required"}
+        value = _value_spec(path, where, value_table, table.get("min"), table.get("max"), None)
+        flags.append(FlagSpec(names, value, "spec", required))
 
     positionals: list[PositionalSpec] = []
     entries = data.get("positional", [])
@@ -190,7 +194,10 @@ def load_spec(path: Path) -> Grammar:
         assert value is not None
         positionals.append(PositionalSpec(name, value, low, high, "spec"))
 
-    tokens = _check_keys(path, "[tokens]", data.get("tokens", {}), {"words"})
+    tokens = _check_keys(path, "[tokens]", data.get("tokens", {}), {"words", "lines"})
+    lines = _strings(path, "[tokens] lines", tokens.get("lines", []))
+    if any("\n" in line for line in lines):
+        raise SpecError(f"{path}: [tokens] lines must not contain line breaks")
     env = _check_keys(path, "[env]", data.get("env", {}), set(data.get("env", {})))
     if not all(isinstance(k, str) and isinstance(v, str) for k, v in env.items()):
         raise SpecError(f"{path}: [env] values must be strings")
@@ -203,6 +210,7 @@ def load_spec(path: Path) -> Grammar:
         stdin_format=stdin_format,
         stdin_delimiter=stdin_delimiter,
         words=_strings(path, "[tokens] words", tokens.get("words", [])),
+        lines=lines,
         env=tuple(sorted(env.items())),
         seeds=tuple(_example(path, f"example {i}", e) for i, e in enumerate(examples, start=1)),
         notes=(
@@ -537,6 +545,7 @@ def build_grammar(
         stdin_format=stdin_format,
         stdin_delimiter=stdin_delimiter,
         words=tuple(words),
+        lines=from_spec.lines,
         env=from_spec.env,
         seeds=tuple(all_seeds),
         notes=tuple(notes),

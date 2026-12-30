@@ -8,12 +8,11 @@ from pathlib import Path
 
 import pytest
 
+from behaves_like import api
 from behaves_like.comparison import compare_observations
 from behaves_like.discover import load_seeds, load_spec
-from behaves_like.exploration import measure
-from behaves_like.masking import learn_masks
 from behaves_like.model import Case, RunConfig
-from behaves_like.runner import resolve_command, run_case
+from behaves_like.runner import run_case
 
 PROGRAMS = Path(__file__).resolve().parent.parent / "bench" / "programs"
 MANIFESTS = sorted(PROGRAMS.glob("*/manifest.json"))
@@ -55,26 +54,28 @@ def test_manifest_is_complete(path: Path) -> None:
 
 
 @pytest.mark.parametrize("path", MANIFESTS, ids=lambda p: p.parent.name)
-def test_witnesses_diverge_and_equivalents_agree(path: Path) -> None:
+def test_witnesses_diverge_and_equivalents_agree(path: Path, tmp_path: Path) -> None:
     manifest, base = load(path), path.parent
-    reference = list(resolve_command(command(base, manifest["reference"])))
+    reference = command(base, manifest["reference"])
     divergent = [c for c in manifest["candidates"] if c["truth"] == "divergent"]
     equivalent = [c for c in manifest["candidates"] if c["truth"] == "equivalent"]
     inputs = [Case.from_json(c["witness"]) for c in divergent]
     inputs += [Case(args=("--help",)), *load_seeds(base / manifest["seeds"])]
     inputs += list(load_spec(base / manifest["spec"]).seeds)
-    measured = []
-    for case in inputs:
-        replicates = measure(reference, case, RUN, clock_wait=1.1)
-        masks, unexplained = learn_masks(replicates)
-        assert not unexplained, f"reference is flaky on {case.describe()}: {unexplained}"
-        measured.append((case, replicates[0], masks))
-    for candidate, (case, expected, masks) in zip(divergent, measured, strict=False):
-        actual = run_case(command(base, candidate["path"]), case, RUN)
-        found = compare_observations(expected, actual, masks)
+    for number, case in enumerate(inputs):
+        (tmp_path / f"{number:03d}.case.json").write_text(json.dumps(case.to_json()))
+    suite = api.explore(reference, seeds=tmp_path, only_seeds=True, use_help=False, run=RUN)
+    flaky = [(c.case.describe(), c.flaky) for c in suite.cases if c.flaky]
+    assert not flaky, f"the reference is flaky: {flaky}"
+    stored = {c.case.key(): c for c in suite.cases}
+    for candidate in divergent:
+        entry = stored[Case.from_json(candidate["witness"]).key()]
+        actual = run_case(command(base, candidate["path"]), entry.case, RUN)
+        found = compare_observations(entry.expected, actual, suite.masks_for(entry))
         assert found is not None, f"{candidate['id']}: the witness does not show a divergence"
     for candidate in equivalent:
-        for case, expected, masks in measured:
-            actual = run_case(command(base, candidate["path"]), case, RUN)
-            found = compare_observations(expected, actual, masks)
-            assert found is None, f"{candidate['id']} on {case.describe()}: {found.describe()}"
+        report = api.grade(
+            suite, command(base, candidate["path"]), reference=reference, minimize=False
+        )
+        problems = [f"{f.case.describe()}: {f.divergence.describe()}" for f in report.findings]
+        assert report.agrees, f"{candidate['id']} diverges: {problems}"

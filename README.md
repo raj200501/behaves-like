@@ -10,9 +10,10 @@ It treats both programs as opaque: it only runs commands and reads their output.
 ## Status
 
 Work in progress. This revision contains the observation model, structural comparison,
-measured nondeterminism masking, test-input generation, minimization, scoring, saved
-suites and the command line, with two fixture programs. The evaluation, the remaining
-fixture programs and the full documentation follow; see the roadmap below.
+measured nondeterminism masking, test-input generation with novelty guidance,
+minimization, scoring, saved suites, the command line, eight fixture programs with planted
+divergences and equivalent controls, and an offline demo (`sh examples/demo.sh`). The
+committed evaluation results and the full documentation follow; see the roadmap below.
 
 ## Install
 
@@ -43,11 +44,12 @@ behaves-like 0.1.0
 reference: python3 bench/programs/linesort/reference.py
 candidate: python3 bench/programs/linesort/variants/v1_numeric_ignores_reverse.py
 
-inputs: 8 (8 scored, 0 flaky)   behavior classes: 8   runs: 57 reference, 28 candidate
+inputs: 8 (8 scored, 0 flaky)   behavior classes: 8   runs: 78 reference, 37 candidate
 new classes per 100 inputs: 8
 masks learned from reference runs: 1 (<type> is masked; {type} is any value of that type, compared as is)
-  number in stderr: 'linesort: sorted {number} lines in <number> ms' (differing values seen: '0.025', '0.027')
+  number in stderr: 'linesort: sorted {number} lines in <number> ms' (differing values seen: '0.027', '0.029')
     applies to 1: k008
+note: confirmation: 1 input(s) on which the candidate differed only in values or line order were run again on the reference (3 run(s)); for 0 of them the reference itself varies there
 
 score
   classes agreeing: 7/8 = 0.875  (95% bootstrap interval 0.625-1.000)
@@ -56,10 +58,10 @@ score
 divergences: 1 distinct
 [1] stdout:line-order
     seen on 1 input(s) in class(es) k001
-    reproducer (9 units, from 18, one-minimal): args=["-n", "-r"] stdin="0\n\n"
-    stdout [line-order] line 1: expected "0", got ""
-    expected: exit:0 stdout="0\n\n"
-    actual:   exit:0 stdout="\n0\n"
+    reproducer (9 units, from 18, one-minimal): args=["-n", "-r"] stdin="a\n\n"
+    stdout [line-order] line 1: expected "a", got ""
+    expected: exit:0 stdout="a\n\n"
+    actual:   exit:0 stdout="\na\n"
 
 result: DIVERGES
 wrote suite.json, report.txt, report.json, regression.suite.json to behaves-like-out/
@@ -91,12 +93,10 @@ from Python: `behaves_like.compare`, `explore`, `replay`, `grade`, `minimize`.
 
 ## Roadmap
 
-- Remaining fixture programs (column selection, CSV and JSON conversion, date formatting,
-  calculator, template renderer) with planted divergences and equivalent controls
 - Evaluation with committed results: detection rate against budget for novelty-guided and
   random generation, false alarms with and without masking, reproducer sizes, interval
   widths, run time
-- Offline demo script
+- Comparison of independently implemented installed utilities
 - Hardening tests for binary output, very large output, terminal reads, timeouts, leftover
   child processes and flaky references
 - Full README with the evaluation tables

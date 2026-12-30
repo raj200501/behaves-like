@@ -3,19 +3,27 @@
 Two inputs with the same fingerprint belong to the same behavior class.  The fingerprint is
 deliberately coarse (bucketed counts, character classes, a normalized error message) so that
 the number of classes stays bounded and a class means "the program took this kind of path",
-not "the program printed exactly this".  All features are insensitive to line order and to
-the concrete values of numbers, so measured nondeterminism does not move an input between
-classes.
+not "the program printed exactly this".
+
+The fingerprint is computed after the scratch path has been replaced by ``<SCRATCH>``, and
+the error-message feature replaces every value by a placeholder for its kind: timestamps,
+paths, address-like tokens, numbers, words that contain digits, quoted text and words taken
+from the input.  The features are also insensitive to line order.  A value that changes from
+run to run therefore cannot move an input to another class or create a class of its own.
 """
 
 from __future__ import annotations
 
 import re
 
+from behaves_like.masking import tokens
 from behaves_like.model import Case, Observation, text_of
+from behaves_like.runner import canonical_root
 
 _TOKEN = re.compile(r"\w+|[^\w\s]")
 _QUOTED = re.compile(r"'[^'\n]*'|\"[^\"\n]*\"")
+_VALUE_LABEL = {"timestamp": "T", "path": "P", "address": "X", "number": "0"}
+_PLACEHOLDERS = ("@", "0", "Q", "T", "P", "X", "#")
 
 
 def _bucket(n: int) -> str:
@@ -27,27 +35,36 @@ def _bucket(n: int) -> str:
 
 def _input_tokens(case: Case) -> set[str]:
     tokens: set[str] = set()
-    sources = list(case.args) + [name for name, _ in case.files] + [text_of(case.stdin[:4096])]
+    sources = [*case.args, text_of(case.stdin[:4096])]
+    for name, content in case.files:
+        sources += [name, text_of(content[:4096])]
     for source in sources:
         tokens.update(t for t in _TOKEN.findall(source) if len(t) >= 2)
     return tokens
 
 
 def stderr_class(case: Case, stderr: bytes) -> str:
-    """Normalized first line of stderr: input-derived words, quoted text and digits removed."""
+    """Normalized first line of stderr: the wording, with every value replaced by its kind.
+
+    ``Q`` quoted text, ``T`` timestamp, ``P`` path, ``X`` address-like token, ``0`` number,
+    ``#`` a word that contains digits, ``@`` a word that also occurs in the input.
+    """
     text = text_of(stderr)
     if not text.strip():
         return "-"
     lines = [line for line in text.split("\n") if line.strip()]
-    first = _QUOTED.sub("Q", lines[0])
     known = _input_tokens(case)
     out: list[str] = []
-    for token in _TOKEN.findall(first):
-        if token.isdigit():
-            token = "0"
+    for kind, token in tokens(_QUOTED.sub(" Q ", lines[0])):
+        if kind == "space" or token.isspace():
+            continue
+        if kind in _VALUE_LABEL:
+            token = _VALUE_LABEL[kind]
         elif token in known:
             token = "@"
-        if not (out and out[-1] == token and token in ("@", "0", "Q")):
+        elif any(char.isdigit() for char in token):
+            token = "#"
+        if not (out and out[-1] == token and token in _PLACEHOLDERS):
             out.append(token)
     label = " ".join(out)[:60]
     return label + ("+" if len(lines) > 1 else "")
@@ -134,6 +151,7 @@ def files_class(case: Case, obs: Observation) -> str:
 
 def fingerprint(case: Case, obs: Observation) -> str:
     """The behavior class of ``obs``: exit status, stderr class, stdout shape, files touched."""
+    obs = canonical_root(obs)
     return " | ".join(
         [
             obs.status,

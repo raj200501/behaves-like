@@ -55,11 +55,14 @@ class FlagSpec:
     names: tuple[str, ...]
     value: ValueSpec | None = None  # None means a boolean switch
     source: str = "spec"  # "spec" | "help" | "seed"
+    required: bool = False  # the command cannot do its job without this option
 
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {"names": list(self.names), "source": self.source}
         if self.value is not None:
             out["value"] = self.value.to_json()
+        if self.required:
+            out["required"] = True
         return out
 
 
@@ -92,6 +95,7 @@ class Grammar:
     stdin_format: str = "lines"  # one of CONTENT_FORMATS
     stdin_delimiter: str = ","
     words: tuple[str, ...] = ()  # vocabulary for generated text and string values
+    lines: tuple[str, ...] = ()  # whole example lines for line-oriented content
     env: tuple[tuple[str, str], ...] = ()  # extra environment variables for every run
     seeds: tuple[Case, ...] = ()  # seed inputs (spec examples and seed directory)
     notes: tuple[str, ...] = ()  # where each part came from, for the report
@@ -102,6 +106,7 @@ class Grammar:
             "positionals": [p.to_json() for p in self.positionals],
             "stdin": {"format": self.stdin_format, "delimiter": self.stdin_delimiter},
             "words": list(self.words),
+            "lines": list(self.lines),
             "env": dict(self.env),
             "seeds": len(self.seeds),
             "notes": list(self.notes),

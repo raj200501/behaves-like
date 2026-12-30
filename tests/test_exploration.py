@@ -6,7 +6,7 @@ from pathlib import Path
 
 from behaves_like import api
 from behaves_like.discover import build_grammar
-from behaves_like.exploration import ExploreConfig, explore_reference
+from behaves_like.exploration import MIN_SHARE, ExploreConfig, explore_reference, mutation_share
 from behaves_like.model import RunConfig
 from behaves_like.suite import Suite
 from conftest import script
@@ -185,4 +185,55 @@ def test_agreeing_runs_are_repeated_when_another_class_shows_variation(
     assert [m.shape for m in by_id[steady.class_id].masks] == ["took <number> ms"]
     assert set(by_id[steady.class_id].masks[0].evidence) == {"5", "7"}
     assert suite.reference_runs == 2 + 3 + 1
-    assert any("run up to 3 more times" in note for note in suite.notes)
+    assert any("1 input(s) were run again on the reference (1 run(s))" in n for n in suite.notes)
+
+
+# Prints the words of a line in an order that depends on how often this input has been run:
+# "many" changes on every run, "pair" from its sixth run on, the digits never.
+ORDER_PROGRAM = """
+import os, sys
+word = sys.stdin.read().strip()
+path = os.path.join(os.environ["COUNTER_DIR"], word)
+runs = int(open(path).read()) if os.path.exists(path) else 0
+with open(path, "w") as handle:
+    handle.write(str(runs + 1))
+lines = {"many": ["x", "y", "z"], "pair": ["left", "right"]}.get(word, ["1", "2", "3", "4", "5"])
+if (word == "many" and runs % 2) or (word == "pair" and runs >= 5):
+    lines.reverse()
+print("\\n".join(lines))
+"""
+
+
+def test_short_outputs_get_more_runs_when_line_order_varies_elsewhere(tmp_path: Path) -> None:
+    counters = tmp_path / "counters"
+    counters.mkdir()
+    reference = script(tmp_path, "order.py", ORDER_PROGRAM)
+    seeds = tmp_path / "seeds"
+    seeds.mkdir()
+    for number, word in enumerate(["many", "pair", "digits"], start=1):
+        (seeds / f"{number}.txt").write_text(word + "\n")
+    run = RunConfig(timeout=3.0, env=(("COUNTER_DIR", str(counters)),))
+    suite = explore(reference, run, seeds=seeds, only_seeds=True, use_help=False)
+    many, pair, digits = suite.cases
+    assert len({many.class_id, pair.class_id, digits.class_id}) == 3
+    kinds = {cls.id: [m.kind for m in cls.masks] for cls in suite.classes}
+    assert kinds[many.class_id] == ["unordered"]
+    # two lines agree in order half the time, so the pair was run until that was unlikely
+    # to be chance; its sixth run showed the other order
+    assert kinds[pair.class_id] == ["unordered"]
+    # five lines in the same order twice are not chance: no further runs, no mask
+    assert kinds[digits.class_id] == []
+    assert not any(case.flaky for case in suite.cases)
+    assert suite.reference_runs == 3 + (2 + 4) + 2
+    assert any("1 input(s) were run again on the reference (4 run(s))" in n for n in suite.notes)
+
+
+def test_mutation_share_follows_the_recent_yield_of_each_source() -> None:
+    assert mutation_share([], []) == 0.5
+    assert mutation_share([True] * 10, [True] * 10) == 0.5
+    assert mutation_share([True] * 38, [False] * 38) == MIN_SHARE
+    assert mutation_share([False] * 38, [True] * 38) == 1 - MIN_SHARE
+    # 3 of 8 against 1 of 8: smoothed yields 0.4 and 0.2, cubed 8 to 1
+    share = mutation_share([True, True, True] + [False] * 5, [True] + [False] * 7)
+    assert abs(share - 1 / 9) < 1e-12
+    assert mutation_share([False] * 40, [False] * 40) == 0.5

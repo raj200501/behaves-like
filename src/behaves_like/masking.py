@@ -6,9 +6,17 @@ directories.  Wherever the replicate outputs differ, the differing tokens are cl
 template*: the unchanged tokens are kept literally, the varying ones become typed holes.
 A template is applied to both sides before comparison and only blanks a line that matches
 it completely, so a mask never hides more than the measured variation plus a value of the
-same type in the same context.  Replicates whose lines are equal as a multiset but differ
-in order yield an ``unordered`` mask for that stream.  Variation that fits none of these is
-reported as unexplained and the input is treated as flaky; it is never masked.
+same type in the same context.  A hole is also no wider than the measured values justify:
+a timestamp hole keeps their layout (separators and digit groups), a number hole accepts
+only integers when every measured value was one, and an address hole requires the ``0x``
+prefix when every measured value had it.  Replicates whose lines are equal as a multiset
+but differ in order yield an ``unordered`` mask for that stream.  Variation that fits none
+of these is reported as unexplained and the input is treated as flaky; it is never masked.
+
+Runs can agree by chance, and an output of two lines in varying order does so half the
+time.  ``runs_for_line_order`` says how many runs of an input make such agreement unlikely;
+exploration and grading use it to decide how often to run an input again once line order
+has been seen to vary elsewhere or a candidate differs in line order alone.
 
 A template that contains a literal word is shared by the inputs of its behavior class.  In
 a shared template a typed value that did *not* vary (the ``3`` in ``sorted 3 lines in
@@ -23,6 +31,7 @@ tool chose that path, so its literal occurrences are replaced by ``<SCRATCH>``.
 from __future__ import annotations
 
 import functools
+import math
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -52,8 +61,10 @@ _HOLES = {
     "number": r"-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?",
 }
 _TYPED = {"timestamp": _TS, "path": _PATH, "address": _ADDR, "number": _NUM}
+VALUE_KINDS = ("timestamp", "path", "address", "number")
 _CLOCK_HINT = re.compile(f"{_TS}|\\b1\\d{{9}}(?:\\d{{3}})?\\b")
 MASK_KINDS = ("timestamp", "path", "address", "number", "unordered")
+CHANCE = 0.01  # accepted probability that an output in varying line order agrees every time
 
 
 @dataclass(frozen=True)
@@ -105,6 +116,62 @@ class Mask:
         )
 
 
+def tokens(text: str) -> list[tuple[str, str]]:
+    """``text`` split into (kind, token) pairs: a kind of VALUE_KINDS, word, space or other."""
+    return [(match.lastgroup or "other", match.group()) for match in _LEX.finditer(text)]
+
+
+def _blanked(text: str) -> list[str]:
+    """The lines of ``text`` in sorted order, every typed value replaced by its kind."""
+    return sorted(
+        "".join(f"<{kind}>" if kind in VALUE_KINDS else token for kind, token in tokens(line))
+        for line in text.split("\n")
+    )
+
+
+def runs_for_line_order(distinct: int) -> int:
+    """Runs after which agreement of an output with ``distinct`` different lines is not chance.
+
+    If the lines came out in a uniformly random order, all of that many runs would agree with
+    probability at most CHANCE: 8 runs for two lines, 4 for three, 3 for four, 2 from five on.
+    """
+    if distinct < 2:
+        return 1
+    orders = math.factorial(min(distinct, 12))
+    return 1 + math.ceil(math.log(1 / CHANCE) / math.log(orders))
+
+
+def reordered_lines(expected: Observation, actual: Observation) -> int | None:
+    """The smallest number of different lines in a stream that the two observations have in
+    different orders, or None when no stream differs in line order alone."""
+    one, other = streams_of(expected), streams_of(actual)
+    fewest: int | None = None
+    for name in one.keys() & other.keys():
+        rows, others = one[name].split("\n"), other[name].split("\n")
+        if rows != others and sorted(rows) == sorted(others):
+            distinct = len({row for row in rows if row})
+            fewest = distinct if fewest is None else min(fewest, distinct)
+    return fewest
+
+
+def only_values_differ(expected: Observation, actual: Observation) -> bool:
+    """Whether two observations are equal up to typed values and line order.
+
+    That is the only kind of difference a learned mask can remove, so a divergence for which
+    this is false is real whatever further reference runs would show.
+    """
+    if expected.status != actual.status:
+        return False
+    one, other = streams_of(expected), streams_of(actual)
+    if one.keys() != other.keys():
+        return False
+    return all(
+        one[name].count("\n") == other[name].count("\n")
+        and _blanked(one[name]) == _blanked(other[name])
+        for name in one
+    )
+
+
 def streams_of(obs: Observation, canonical: bool = True) -> dict[str, str]:
     """The text streams of an observation: stdout, stderr and one per file with content.
 
@@ -134,6 +201,38 @@ def scratch_path_masks(obs: Observation) -> list[Mask]:
 def clock_sensitive(obs: Observation) -> bool:
     """Whether any output contains a token that looks like a date, time or epoch value."""
     return any(_CLOCK_HINT.search(text) for text in streams_of(obs).values())
+
+
+_LAYOUT = re.compile(r"(?P<digits>\d+)|(?P<letters>[A-Za-z]+)|(?P<other>.)", re.DOTALL)
+
+
+def _layout(text: str) -> str:
+    """Pattern for timestamps laid out like ``text``: the same separators and digit groups of
+    the same width (a single digit may become two); names may change."""
+    parts = []
+    for match in _LAYOUT.finditer(text):
+        if match.lastgroup == "digits":
+            width = len(match.group())
+            parts.append(r"\d{1,2}" if width == 1 else rf"\d{{{width}}}")
+        elif match.lastgroup == "letters":
+            parts.append("[A-Za-z]+")
+        else:
+            parts.append(re.escape(match.group()))
+    return "".join(parts)
+
+
+def _hole(kind: str, texts: Sequence[str]) -> str:
+    """Pattern for a varying token: what its kind allows, narrowed to the form that all the
+    measured values share (a timestamp layout, a plain integer, a 0x prefix)."""
+    if kind == "timestamp":
+        layouts = {_layout(text) for text in texts}
+        if len(layouts) == 1:
+            return layouts.pop()
+    elif kind == "number" and all(re.fullmatch(r"-?\d+", text) for text in texts):
+        return r"-?\d+"
+    elif kind == "address" and all(text[:2] in ("0x", "0X") for text in texts):
+        return r"0[xX][0-9a-fA-F]+"
+    return _HOLES[kind]
 
 
 def _template(stream: str, index: int, variants: Sequence[str]) -> Mask | None:
@@ -169,7 +268,7 @@ def _template(stream: str, index: int, variants: Sequence[str]) -> Mask | None:
                 kind = "address"
             else:
                 return None
-            hole, shown = f"(?P<{kind}_{len(kinds)}>{_HOLES[kind]})", f"<{kind}>"
+            hole, shown = f"(?P<{kind}_{len(kinds)}>{_hole(kind, texts)})", f"<{kind}>"
             kinds.append(kind)
             evidence.extend(texts[:2])
         for parts, shape in ((exact, exact_shape), (general, general_shape)):
@@ -224,7 +323,8 @@ def learn_masks(replicates: Sequence[Observation]) -> tuple[list[Mask], list[str
         if learned is not None:
             masks.extend(learned)
         elif len({tuple(sorted(row)) for row in rows}) == 1:
-            sample = next(a for a, b in zip(rows[0], rows[1], strict=False) if a != b)
+            other = next(row for row in rows if row != rows[0])
+            sample = next(a for a, b in zip(rows[0], other, strict=True) if a != b)
             masks.append(Mask("unordered", name, evidence=(sample,)))
         else:
             unexplained.append(f"{name}: runs differ in a way no typed mask explains")

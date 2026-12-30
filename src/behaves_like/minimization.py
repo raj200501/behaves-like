@@ -11,6 +11,16 @@ shorter.  Because an option and its value only make sense together, the argument
 tries to remove every two adjacent arguments at once, which the aligned chunks of ddmin can
 miss.
 
+Two inputs that fail for the same reason should end as the same reproducer, so that they
+can be recognized as one finding.  Removal alone does not achieve that: one input keeps a
+file called ``in2.txt`` holding ``3``, the other ``in1.txt`` holding ``m``.  At the fixpoint
+the reproducer is therefore *normalized*, each step again only if the failure stays: an
+input file that an argument names is renamed to ``a``, ``b``, ... (keeping its extension if
+the failure needs it), and every letter and digit of stdin and of the file contents becomes
+``a`` (a digit that cannot becomes ``0``).  Normalization never adds a unit, and another
+round of removal passes follows it, so the result is one-minimal in its final form.
+Arguments that are not file names are left as they are.
+
 The failure predicate is supplied by the caller; for divergences it is "the candidate still
 diverges from the reference with the same signature", so shrinking cannot drift from one
 defect to another.
@@ -29,6 +39,8 @@ from behaves_like.model import Case, bytes_of, text_of
 
 T = TypeVar("T")
 _LINE = re.compile(rb"[^\n]*\n|[^\n]+")
+_NAMES = "abcdefghijklmnopqrstuvwxyz"  # names given to input files, in order of first mention
+NORMALIZE_LIMIT = 32  # contents up to this many characters are normalized character by character
 
 
 def ddmin(items: Sequence[T], test: Callable[[list[T]], bool]) -> list[T]:
@@ -88,6 +100,27 @@ def _with_arg(case: Case, index: int, value: str) -> Case:
     args = list(case.args)
     args[index] = value
     return Case(tuple(args), case.stdin, case.files)
+
+
+def _renamed(case: Case, old: str, new: str) -> Case:
+    """``case`` with the input file ``old`` called ``new``, in the files and the arguments."""
+    args = [
+        new if arg == old else arg[: -len(old)] + new if arg.endswith("=" + old) else arg
+        for arg in case.args
+    ]
+    files = [(new if name == old else name, content) for name, content in case.files]
+    return Case(tuple(args), case.stdin, tuple(files))
+
+
+def _mentioned(case: Case) -> list[str]:
+    """The input files that an argument names, in the order the arguments mention them."""
+    names = {name for name, _ in case.files}
+    found: list[str] = []
+    for arg in case.args:
+        name = arg if arg in names else arg.partition("=")[2]
+        if name in names and name not in found:
+            found.append(name)
+    return found
 
 
 class _Shrinker:
@@ -164,6 +197,46 @@ class _Shrinker:
                 case = self._argument(case, index)
         return case
 
+    def _plain(self, data: bytes, rebuild: Callable[[bytes], Case]) -> bytes:
+        """Letters and digits of ``data`` replaced by "a" (a digit else by "0") where possible."""
+        text = text_of(data)
+        plain = "".join("a" if char.isalnum() else char for char in text)
+        if plain == text or self.check(rebuild(bytes_of(plain))):
+            return bytes_of(plain)
+        if len(text) > NORMALIZE_LIMIT:
+            return data
+        chars = list(text)
+        for index, char in enumerate(text):
+            for simple in ("a", "0") if char.isdigit() else ("a",) if char.isalpha() else ():
+                trial = [*chars[:index], simple, *chars[index + 1 :]]
+                if char == simple or self.check(rebuild(bytes_of("".join(trial)))):
+                    chars = trial
+                    break
+        return bytes_of("".join(chars))
+
+    def normalize(self, case: Case) -> Case:
+        """Give the reproducer fixed file names and characters where the failure allows it."""
+        for position, name in enumerate(_mentioned(case)[: len(_NAMES)]):
+            if "/" in name:
+                continue
+            letter = _NAMES[position]
+            suffix = name[name.rfind(".") :] if "." in name[1:] else ""
+            for new in dict.fromkeys([letter, letter + suffix]):
+                taken = new in case.args or any(new == other for other, _ in case.files)
+                if new == name or len(new) > len(name) or taken:
+                    continue
+                trial = _renamed(case, name, new)
+                if self.check(trial):
+                    case = trial
+                    break
+        case = _with_stdin(case, self._plain(case.stdin, functools.partial(_with_stdin, case)))
+        for name in [name for name, _ in case.files]:
+            content = dict(case.files)[name]
+            case = _with_file(
+                case, name, self._plain(content, functools.partial(_with_file, case, name))
+            )
+        return case
+
 
 def minimize_case(
     case: Case,
@@ -175,15 +248,23 @@ def minimize_case(
     """Shrink ``case`` while ``still_fails`` holds.  ``still_fails(case)`` is assumed true."""
     shrinker = _Shrinker(case, still_fails, max_tests, char_limit)
     current = case
-    while True:
+    verified: Case | None = None  # the last form that a whole round of passes left unchanged
+    while not shrinker.exhausted:
         before = current.key()
         current = shrinker.one_round(current)
-        if current.key() == before or shrinker.exhausted:
+        if shrinker.exhausted:
             break
+        if current.key() != before:
+            continue
+        verified = current
+        current = shrinker.normalize(current)
+        if current.key() == before:
+            break
+    final = current if verified is None else verified
     return MinimizeResult(
-        case=current,
+        case=final,
         original_size=case.size(),
-        size=current.size(),
+        size=final.size(),
         tests=shrinker.spent,
-        one_minimal=not shrinker.exhausted,
+        one_minimal=verified is not None,
     )

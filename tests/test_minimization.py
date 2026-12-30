@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -93,3 +95,82 @@ def test_an_option_and_its_value_are_removed_together() -> None:
 
     result = minimize_case(Case(("-r", "--sep", ":", "-n")), fails)
     assert result.case.args == ("-r", "-n") and result.one_minimal
+
+
+def _unterminated_file(case: Case) -> bool:
+    """Fails when a FILE argument names a non-empty file that does not end with a newline."""
+    files = dict(case.files)
+    return any(files.get(arg) and not files[arg].endswith(b"\n") for arg in case.args)
+
+
+def test_equal_defects_shrink_to_the_same_reproducer() -> None:
+    one = minimize_case(Case(("-l", "in2.txt"), files=(("in2.txt", b"x\n3"),)), _unterminated_file)
+    other = minimize_case(
+        Case(("in1.txt", "-w"), files=(("in1.txt", b"hello\nm"), ("in3.txt", b"q"))),
+        _unterminated_file,
+    )
+    # names and characters the failure does not depend on are replaced by fixed ones
+    assert one.case == other.case == Case(("a",), files=(("a", b"a"),))
+    assert one.one_minimal and other.one_minimal and one.size == one.case.size() == 5
+
+
+def test_normalization_keeps_what_the_failure_depends_on() -> None:
+    def fails(case: Case) -> bool:
+        named = [arg for arg in case.args if arg.endswith(".csv") and arg in dict(case.files)]
+        return bool(named) and re.search(rb"[1-9][A-Z]", case.stdin) is not None
+
+    case = Case(("x", "table.csv"), stdin=b"ab 5Q cd\n", files=(("table.csv", b"1,2\n"),))
+    result = minimize_case(case, fails)
+    # the extension is needed, so it stays; the digit must not be 0 and the letter not lower case
+    assert result.case == Case(("a.csv",), stdin=b"5Q", files=(("a.csv", b""),))
+    assert result.one_minimal
+
+
+def test_a_digit_that_must_stay_a_digit_becomes_zero() -> None:
+    result = minimize_case(Case(stdin=b"total 7 items\n"), lambda c: re.search(rb"\d", c.stdin))
+    assert result.case == Case(stdin=b"0") and result.one_minimal
+
+
+def test_normalization_that_runs_out_of_tests_keeps_the_one_minimal_result() -> None:
+    calls = 0
+
+    def fails(case: Case) -> bool:
+        nonlocal calls
+        calls += 1
+        return case.stdin.count(b"x") >= 12 and case.stdin.isalpha() and b"a" not in case.stdin
+
+    result = minimize_case(Case(stdin=b"x" * 12), fails, max_tests=14)
+    # twelve removals were tried (one-minimal); the budget ended while characters were replaced
+    assert result.case == Case(stdin=b"x" * 12) and result.one_minimal and calls == 14
+
+
+@settings(max_examples=40, deadline=None)
+@given(
+    st.lists(st.sampled_from(["-a", "-b", "in1.txt", "in2.txt", "x9"]), max_size=4),
+    st.binary(max_size=40),
+    st.binary(min_size=1, max_size=3),
+)
+def test_normalized_reproducers_still_fail_and_are_one_minimal(
+    args: list[str], noise: bytes, needle: bytes
+) -> None:
+    case = Case(
+        tuple(args),
+        stdin=noise + needle + noise,
+        files=(("in1.txt", noise), ("in2.txt", needle + noise)),
+    )
+
+    def fails(c: Case) -> bool:
+        return needle in c.stdin or any(needle in dict(c.files).get(arg, b"") for arg in c.args)
+
+    result = minimize_case(case, fails, max_tests=5000)
+    assert result.one_minimal and fails(result.case) and result.size <= case.size()
+    assert minimize_case(result.case, fails, max_tests=5000).case == result.case  # a fixpoint
+    shrunk = result.case
+    for index in range(len(shrunk.args)):
+        assert not fails(
+            Case(shrunk.args[:index] + shrunk.args[index + 1 :], shrunk.stdin, shrunk.files)
+        )
+    text = shrunk.stdin.decode("utf-8", "surrogateescape")
+    for index in range(len(text)):  # the units of content are characters, not bytes
+        shorter = (text[:index] + text[index + 1 :]).encode("utf-8", "surrogateescape")
+        assert not fails(Case(shrunk.args, shorter, shrunk.files))

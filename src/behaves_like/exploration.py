@@ -2,11 +2,15 @@
 
 The reference is opaque, so generation is steered by behavior novelty rather than by code
 coverage.  Each input's reference run is fingerprinted; an input that reaches a fingerprint
-not seen before joins the corpus.  The ``novelty`` strategy picks corpus entries with a
-weight that favors rare classes and entries whose mutants found new classes before, and
-gives each pick an energy budget (a number of mutants) that grows with its yield.  The
-``random`` strategy draws every input independently from the grammar and the original
-seeds, with no feedback; it exists as the baseline the evaluation compares against.
+not seen before joins the corpus.  The ``novelty`` strategy has two sources of inputs: a
+fresh draw from the grammar, and a mutant of a corpus entry.  It divides its inputs between
+them according to how often each has recently led to a new class (``mutation_share``), so
+it follows whichever source is paying off for the program at hand and moves to the other
+one when that source dries up.  Corpus entries are picked with a weight that favors rare
+classes and entries whose mutants found new classes before, and each pick gets an energy
+budget (a number of mutants) that grows with its yield.  The ``random`` strategy draws
+every input independently from the grammar and the original seeds, with no feedback; it
+exists as the baseline the evaluation compares against.
 
 Every input is run on the reference at least twice, in differently named scratch
 directories, so nondeterminism is measured on the input it affects (see
@@ -16,10 +20,12 @@ the clock is perturbed as well; the waits of different inputs overlap, which bou
 time to one ``clock_wait`` per exploration.
 
 Masks stay inside the behavior class whose inputs produced the evidence.  Two runs can agree
-by chance, though (a timing that prints the same three digits twice), so after the main loop
-every input whose class lacks a mask that another class has, and whose output contains a
-line of that mask's form, is run up to ``EXTRA_RUNS`` more times.  Evidence found that way
-is recorded like any other; without it nothing is masked.
+by chance, though (a timing that prints the same three digits twice, two lines that come out
+in the same order twice), so after the main loop every input whose class lacks a mask that
+another class has is run again when that mask could apply to it: up to ``EXTRA_RUNS`` more
+times when its output contains a line of the mask's form, and for a line-order mask as often
+as :func:`behaves_like.masking.runs_for_line_order` asks for an output with that many
+lines.  Evidence found that way is recorded like any other; without it nothing is masked.
 
 Exploration never looks at a candidate: the resulting suite is the same for every candidate
 graded against it.
@@ -30,6 +36,7 @@ from __future__ import annotations
 import random
 import time
 from collections import Counter, deque
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 
 from behaves_like.comparison import compare_observations
@@ -41,6 +48,7 @@ from behaves_like.masking import (
     clock_sensitive,
     learn_masks,
     matches_template,
+    runs_for_line_order,
     scratch_path_masks,
     streams_of,
 )
@@ -49,9 +57,11 @@ from behaves_like.runner import canonical_root, resolve_command, run_case
 from behaves_like.suite import BehaviorClass, Suite, SuiteCase
 
 STRATEGIES = ("novelty", "random")
-FRESH_SHARE = 0.25  # share of novelty-strategy inputs generated from the grammar, not mutated
+WINDOW = 40  # recent inputs per source whose yield of new classes steers the novelty strategy
+SHARPNESS = 3  # how strongly the source with the better recent yield is preferred
+MIN_SHARE = 0.1  # neither source of inputs gets less than this share
 MAX_ENERGY = 16
-EXTRA_RUNS = 3  # further reference runs of an input that another class makes suspect
+EXTRA_RUNS = 3  # further reference runs of an input with a line of a form that varies elsewhere
 
 
 @dataclass(frozen=True)
@@ -71,6 +81,22 @@ class _Entry:
     fingerprint: str
     picks: int = 0
     finds: int = 0
+
+
+def mutation_share(generated: Sequence[bool], mutated: Sequence[bool]) -> float:
+    """Share of the next inputs to take from corpus mutation rather than the grammar.
+
+    The arguments say, for the recent inputs of each source, whether the input reached a new
+    class.  The two smoothed yields are raised to the power SHARPNESS and the inputs divided
+    in that proportion: equal yields (and no data at all) give one half, a source with twice
+    the yield of the other gets eight ninths.  The share stays within MIN_SHARE of either
+    end, so a source that stopped paying off is still tried often enough to notice when
+    that changes.
+    """
+    fresh = (sum(generated) + 1) / (len(generated) + 2)
+    mutant = (sum(mutated) + 1) / (len(mutated) + 2)
+    fresh, mutant = fresh**SHARPNESS, mutant**SHARPNESS
+    return min(1 - MIN_SHARE, max(MIN_SHARE, mutant / (fresh + mutant)))
 
 
 def second_runs(
@@ -98,7 +124,7 @@ def measure(
     return second_runs(argv, case, first, run)
 
 
-def _record(suite: Suite, cls: BehaviorClass, entry: SuiteCase, masks: list[Mask]) -> None:
+def record_masks(suite: Suite, cls: BehaviorClass, entry: SuiteCase, masks: list[Mask]) -> None:
     """File learned masks: shared ones with the class, the others with the input."""
     for mask in masks:
         if not mask.shared:
@@ -110,26 +136,35 @@ def _record(suite: Suite, cls: BehaviorClass, entry: SuiteCase, masks: list[Mask
     entry.masks = (*entry.masks, *own)
 
 
-def _suspect(entry: SuiteCase, cls: BehaviorClass, hints: list[Mask]) -> bool:
-    """Whether a mask learned in another class could apply to this input's output."""
+def _extra_runs(entry: SuiteCase, cls: BehaviorClass, hints: list[Mask]) -> int:
+    """How many more reference runs the masks learned in other classes call for on this input.
+
+    A line template counts when a line of the output has its form.  A line-order mask counts
+    when the two runs made so far are too few to rule out that the lines of that stream came
+    out in the same order by chance.
+    """
     have = {(m.kind, m.stream, m.pattern) for m in cls.masks}
     streams = streams_of(entry.expected)
+    extra = 0
     for hint in hints:
         if (hint.kind, hint.stream, hint.pattern) in have or hint.stream not in streams:
             continue
         lines = streams[hint.stream].split("\n")
         if hint.kind == "unordered":
-            if len({line for line in lines if line}) > 1:
-                return True
+            distinct = len({line for line in lines if line})
+            extra = max(extra, runs_for_line_order(distinct) - 2)
         elif any(matches_template(line, hint) for line in (*lines[:500], *lines[-500:])):
-            return True
-    return False
+            extra = max(extra, EXTRA_RUNS)
+    return extra
 
 
-def _recheck(suite: Suite, argv: list[str], run: RunConfig) -> int:
-    """Re-run inputs that masks of other classes make suspect; returns how many were re-run."""
+def _recheck(suite: Suite, argv: list[str], run: RunConfig) -> tuple[int, int]:
+    """Re-run inputs that masks of other classes make suspect.
+
+    Returns the number of inputs that were run again and the number of runs that took.
+    """
     by_id = {cls.id: cls for cls in suite.classes}
-    rechecked = 0
+    rechecked = runs = 0
     for entry in suite.cases:
         hints: dict[tuple[str, str, str], Mask] = {}
         for cls in suite.classes:
@@ -137,19 +172,21 @@ def _recheck(suite: Suite, argv: list[str], run: RunConfig) -> int:
                 if mask.pattern or mask.kind == "unordered":
                     hints.setdefault((mask.kind, mask.stream, mask.pattern), mask)
         cls = by_id[entry.class_id]
-        if entry.flaky or not _suspect(entry, cls, list(hints.values())):
+        extra = 0 if entry.flaky else _extra_runs(entry, cls, list(hints.values()))
+        if extra == 0:
             continue
         rechecked += 1
         replicates = [entry.expected]
-        for attempt in range(EXTRA_RUNS):
+        for attempt in range(extra):
             replicates.append(run_case(argv, entry.case, run, label="e" * (attempt + 1)))
-            suite.reference_runs += 1
+            runs += 1
             masks, unexplained = learn_masks(replicates)
             if masks or unexplained:
-                _record(suite, cls, entry, masks)
+                record_masks(suite, cls, entry, masks)
                 entry.flaky = tuple(unexplained)
                 break
-    return rechecked
+    suite.reference_runs += runs
+    return rechecked, runs
 
 
 def explore_reference(
@@ -183,6 +220,10 @@ def explore_reference(
     current: _Entry | None = None
     energy = 0
     waiting: deque[tuple[float, int, Observation]] = deque()  # inputs awaiting their second run
+    recent: dict[str, deque[bool]] = {  # did the last inputs of each source find a new class?
+        "generated": deque(maxlen=WINDOW),
+        "mutated": deque(maxlen=WINDOW),
+    }
 
     def finish(index: int, first: Observation) -> None:
         """Run the replicates of input ``index`` and record what they show."""
@@ -190,7 +231,7 @@ def explore_reference(
         replicates = second_runs(argv, entry.case, first, run)
         suite.reference_runs += len(replicates)
         masks, unexplained = learn_masks(replicates)
-        _record(suite, by_id[entry.class_id], entry, [*scratch_path_masks(first), *masks])
+        record_masks(suite, by_id[entry.class_id], entry, [*scratch_path_masks(first), *masks])
         entry.flaky = tuple(unexplained)
 
     def finish_due(now: float) -> None:
@@ -205,11 +246,10 @@ def explore_reference(
                 seed = rng.choice(grammar.seeds)
                 return mutate_case(seed, grammar, rng, grammar.seeds), "mutated", None
             return generate_case(grammar, rng), "generated", None
-        if not corpus:
+        share = mutation_share(recent["generated"], recent["mutated"])
+        if not corpus or rng.random() >= share:
             return generate_case(grammar, rng), "generated", None
         if energy <= 0 or current is None:
-            if rng.random() < FRESH_SHARE:
-                return generate_case(grammar, rng), "generated", None
             weights = [
                 (1 + e.finds) / ((1 + counts[e.fingerprint]) ** 0.5 * (1 + e.picks) ** 0.5)
                 for e in corpus
@@ -267,6 +307,8 @@ def explore_reference(
             finish(len(suite.cases) - 1, first)
         finish_due(time.monotonic())
         counts[label] += 1
+        if origin in recent:
+            recent[origin].append(is_new)
         if is_new and config.strategy == "novelty":
             corpus.append(_Entry(case, label))
             if parent is not None:
@@ -274,11 +316,12 @@ def explore_reference(
     if waiting:
         time.sleep(max(0.0, config.clock_wait - (time.monotonic() - waiting[-1][0])))
         finish_due(float("inf"))
-    rechecked = _recheck(suite, argv, run)
+    rechecked, extra_runs = _recheck(suite, argv, run)
     if rechecked:
         suite.notes.append(
-            f"{rechecked} input(s) were run up to {EXTRA_RUNS} more times: their two reference "
-            "runs agreed, but another class showed variation in a line of the same form"
+            f"{rechecked} input(s) were run again on the reference ({extra_runs} run(s)): their "
+            "two runs agreed, but another class showed variation in a line of the same form or "
+            "in the order of its lines"
         )
     if clock_inputs:
         suite.notes.append(

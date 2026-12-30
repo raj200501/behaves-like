@@ -135,3 +135,58 @@ def test_masks_cover_file_contents() -> None:
 def test_clock_hint() -> None:
     assert clock_sensitive(obs("at 2026-12-30 09:00\n")) and clock_sensitive(obs("t=1798620000\n"))
     assert not clock_sensitive(obs("3 lines, 12 words\n"))
+
+
+def differs(masks: list, expected: Observation, actual: Observation) -> bool:
+    return compare_observations(expected, actual, masks) is not None
+
+
+def test_a_timestamp_mask_keeps_the_layout_of_the_measured_values() -> None:
+    first = obs("# generated 2026-12-30T10:40:12Z\n")
+    masks, unexplained = learn_masks([first, obs("# generated 2026-12-30T10:40:14Z\n")])
+    assert not unexplained and [m.shape for m in masks] == ["# generated <timestamp>"]
+    assert not differs(masks, first, obs("# generated 2027-01-02T23:59:59Z\n"))  # another time
+    for other_layout in (
+        "# generated 2026-12-30 10:40:13\n",  # a space for the T and no zone
+        "# generated 2026-12-30T10:40Z\n",  # no seconds
+        "# generated 2026-12-30T10:40:13.250Z\n",  # a fraction
+        "# generated 2026-12-30\n",  # the date alone
+    ):
+        assert differs(masks, first, obs(other_layout)), other_layout
+
+
+def test_names_inside_a_timestamp_may_change_and_short_fields_may_grow() -> None:
+    first = obs("built Wed Dec 30 09:05:03 2026\nat 9:05:03\n")
+    masks, unexplained = learn_masks([first, obs("built Wed Dec 30 09:05:04 2026\nat 9:05:04\n")])
+    assert not unexplained and len(masks) == 2
+    assert not differs(masks, first, obs("built Thu Dec 31 10:00:00 2026\nat 10:00:00\n"))
+    assert differs(masks, first, obs("built Thu Dec 31 10:00 2026\nat 10:00:00\n"))
+
+
+def test_replicates_with_different_timestamp_layouts_give_the_general_hole() -> None:
+    first = obs("at 9:59:59\n")
+    masks, unexplained = learn_masks([first, obs("at 10:00:00\n")])
+    assert not unexplained
+    assert not differs(masks, first, obs("at 10:00:00.5\n"))  # no common layout was measured
+
+
+def test_integer_and_prefixed_holes_keep_their_form() -> None:
+    first = obs("worker 4711 at 0x7f3a2c1d9e80 took 12 ms\n")
+    masks, unexplained = learn_masks([first, obs("worker 52 at 0x55d0c8a1b2f0 took 9 ms\n")])
+    assert not unexplained and len(masks) == 1
+    assert not differs(masks, first, obs("worker 7 at 0x1000 took 100 ms\n"))
+    assert differs(masks, first, obs("worker 7.5 at 0x1000 took 100 ms\n"))  # not an integer
+    assert differs(masks, first, obs("worker 7 at 1000aaaa took 100 ms\n"))  # no 0x prefix
+    assert differs(masks, first, obs("worker 7 at 0x1000 took 1e2 ms\n"))
+    fractional = obs("took 0.028 ms\n")
+    masks, _ = learn_masks([fractional, obs("took 0.031 ms\n")])
+    assert not differs(masks, fractional, obs("took 1 ms\n"))  # a fraction can be absent
+
+
+def test_line_order_evidence_may_come_from_a_later_replicate() -> None:
+    same = obs("a\nb\nc\n")
+    masks, unexplained = learn_masks([same, same, obs("c\na\nb\n")])
+    assert not unexplained and [(m.kind, m.stream) for m in masks] == [("unordered", "stdout")]
+    assert masks[0].evidence == ("a",)
+    assert compare_observations(same, obs("b\nc\na\n"), masks) is None
+    assert compare_observations(same, obs("b\nc\nc\n"), masks) is not None

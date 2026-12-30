@@ -10,7 +10,6 @@ replayed without the generator.
 from __future__ import annotations
 
 import base64
-import hashlib
 import json
 import signal as _signal
 from dataclasses import dataclass, field
@@ -81,22 +80,8 @@ class Case:
         object.__setattr__(self, "args", tuple(self.args))
 
     def key(self) -> str:
-        """Stable content hash, used to deduplicate inputs and name suite entries."""
-        h = hashlib.blake2b(digest_size=10)
-        for arg in self.args:
-            h.update(b"a")
-            h.update(bytes_of(arg))
-            h.update(b"\0")
-        h.update(b"s")
-        h.update(len(self.stdin).to_bytes(8, "big"))
-        h.update(self.stdin)
-        for name, content in self.files:
-            h.update(b"f")
-            h.update(bytes_of(name))
-            h.update(b"\0")
-            h.update(len(content).to_bytes(8, "big"))
-            h.update(content)
-        return h.hexdigest()
+        """A string that is equal for equal inputs only; used to tell duplicates apart."""
+        return repr((self.args, self.stdin, self.files))
 
     def size(self) -> int:
         """Reproducer size: argument count plus all input bytes (arguments, stdin, files)."""

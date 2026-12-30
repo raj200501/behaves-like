@@ -52,11 +52,21 @@ content is kept up to a size limit; above it the content is cut and marked.
 
 The reference is opaque, so the tool needs its own notion of "a kind of behavior". A
 behavior class is the set of inputs whose reference observation has the same *fingerprint*:
-the status, the first line of stderr with numbers and quoted strings abstracted, a coarse
-shape of stdout (how many lines relative to the input, whether it ends in a newline, field
-structure, character classes) and the kinds of file changes. The fingerprint is built only
-from the reference's observable behavior, so classes exist before any candidate is looked
-at.
+the status, the wording of the first line of stderr, a coarse shape of stdout (how many
+lines relative to the input, whether it ends in a newline, field structure, character
+classes) and the kinds of file changes. The fingerprint is built only from the reference's
+observable behavior, so classes exist before any candidate is looked at.
+
+**A fingerprint contains no value that can change between runs.** It is computed after the
+scratch path has been replaced by `<SCRATCH>`, and in the stderr line every value is
+replaced by a placeholder for its kind: timestamp, path, address-like token, number, a word
+that contains digits, quoted text, and any word that also occurs in the input (a file name
+or an offending token echoed back). The stdout features do not depend on line order. Without
+this, an input whose message contains a temporary file name or a line number would found a
+class of its own on every run: the number of classes would grow with the budget, the suite
+would not be reproducible, and masks, which are shared within a class, would never reach a
+second input. (An earlier revision had exactly this defect; `tests/test_fingerprint.py`
+holds the cases.)
 
 The abstraction is deliberately coarse. A fingerprint that included the output text would
 put every input in its own class, and the class score would collapse into the per-input
@@ -76,6 +86,14 @@ not as path coverage.
 output and seed inputs are merged, the spec taking precedence. Help text is parsed for
 argparse-style and GNU-style option lists; the parser never fails, it just finds less.
 
+**Two spec keys exist because generation was too weak without them.** `required = true`
+on a flag makes the generator pass it in 95 % of the inputs; a utility that does nothing
+without `-f LIST` otherwise spends most of the budget on the same usage error. `[tokens]
+lines` lists whole example lines; about 70 % of generated lines are one of them unchanged.
+A date formatter or a calculator rejects nearly every line assembled from independent
+tokens, so without example lines its normal paths were hardly reached. Both keys only
+change how often something is generated; invalid inputs remain part of every suite.
+
 **Structure-aware content.** Generated standard input and input files follow a declared or
 inferred format (lines, delimited fields, CSV, JSON, key=value), and mutation works on the
 structure: lines, fields, columns, JSON tree nodes. Every format includes the cases that
@@ -89,12 +107,28 @@ input is behavior that a conforming candidate has to reproduce.
 
 **Novelty guidance instead of coverage guidance.** Without access to the program there is
 no coverage signal, so the feedback is the reference's behavior fingerprint. An input that
-reaches a fingerprint not seen before joins a corpus. The next parent is drawn from the
-corpus with weight `(1 + finds) / sqrt((1 + class size) * (1 + picks))`: entries whose
-mutants found new classes are preferred, entries of crowded classes and entries already
-picked often are not. A picked entry gets an energy budget of mutants that doubles with
-each find, up to 16. A quarter of the inputs are generated fresh from the grammar so that
-the search does not stay near the seeds.
+reaches a fingerprint not seen before joins a corpus. The `novelty` strategy has two
+sources of inputs, a fresh draw from the grammar and a mutant of a corpus entry, and
+divides its inputs between them according to what each has yielded recently: over the last
+40 inputs of each source it takes the share that reached a new class (smoothed by one
+success and one failure), raises both to the third power and splits in that proportion,
+never giving a source less than 10 %. Equal yields split evenly; a source with twice the
+yield gets eight ninths.
+
+A mutation parent is drawn from the corpus with weight
+`(1 + finds) / sqrt((1 + class size) * (1 + picks))`: entries whose mutants found new
+classes are preferred, entries of crowded classes and entries already picked often are
+not. A picked entry gets an energy budget of mutants that doubles with each find, up to 16.
+
+*Why the share is adaptive.* The first version mutated corpus entries for nearly all of
+its inputs: a fixed quarter of the parent picks went to the grammar, and every other pick
+spent its whole energy on mutants. On most of the fixture programs a fresh grammar draw
+reached a new class clearly more often than a mutant did, and that version exercised fewer
+classes and found fewer planted divergences than the feedback-free baseline. Which source
+pays off depends on the program and on how far the exploration has come, so the split is
+now measured instead of fixed. The cost is that early inputs are spent learning the yields.
+What the feedback buys after this change is reported in the README's evaluation; at the
+budgets a test run can afford it is a modest gain, not a large one.
 
 **Baseline.** The `random` strategy draws every input independently, half from the grammar
 and half as a mutant of one of the original seeds, with no feedback. It uses the same
@@ -137,6 +171,14 @@ Anything else (a word that changes, a line that appears in one run only, an exit
 that changes) is *unexplained*: the input is marked flaky, reported, and excluded from the
 score. It is never masked.
 
+**A hole is no wider than the measured values justify.** A timestamp hole keeps the layout
+of the values that were seen (separators, digit groups, letter groups); a number hole
+accepts only integers when every measured value was an integer; an address hole requires
+the `0x` prefix when every measured value had it. The first version used one general
+pattern per type, and a candidate that printed the time in another format
+(`2026-12-30 10:13` for `2026-12-30T10:13:08Z`) passed, because both are timestamps. A
+mask exists to hide a value that changes, not a format that differs.
+
 **Scope of a mask.** A template that contains a literal word is shared by the inputs of
 the behavior class in which it was learned. Within such a template a typed value that did
 not vary (the count in `sorted 5 lines in <number> ms`) matches any value of its type but
@@ -145,13 +187,34 @@ be covered. A template with no literal word (a bare number on a line) is tied to
 and line where it was measured.
 
 **Chance agreement.** Two runs can print the same value by chance: a timing with three
-decimals repeats in a few percent of pairs. Such an input ends up with no evidence of its
-own. If its class has the template from another input, it is covered. If not, masks of
-*other* classes are used as a hint, never as a mask: an input whose output contains a line
-of a form that varies in another class is run up to three more times, and a mask is added
-only if those runs show variation. A bare varying value that repeats in both runs of an
-input, in a class with no other evidence, is not caught; the input then shows up as a
-divergence that does not reproduce.
+decimals repeats in a few percent of pairs, and two lines that come out in varying order
+agree half the time. Such an input ends up with no evidence of its own. If its class has
+the mask from another input, it is covered. If not, there are two further steps, and both
+only ever gather evidence; neither applies a mask that was not measured.
+
+1. *During exploration*, masks of other classes are used as a hint. An input whose output
+   contains a line of a form that varies in another class is run up to three more times.
+   When line order was seen to vary in another class, an input with few lines is run until
+   agreement is unlikely to be chance: if its lines came out in a uniformly random order,
+   all runs would agree with probability at most 1 %. That is 8 runs for two different
+   lines, 4 for three, 3 for four, and the usual 2 from five lines on. The template
+   fixture, whose listing mode prints names in varying order, is the case this rule was
+   made for: a listing of two names agreed in both runs half the time, and an equivalent
+   implementation that lists names in another order was then reported as divergent. The
+   extra runs are counted in a note of every suite ("N input(s) were run again on the
+   reference (M run(s))").
+2. *During grading*, when the reference is at hand (`compare`, or `replay --reference`), an
+   input on which the candidate differs from the stored behavior *only* in typed values or
+   line order is run on the reference again, three times or as often as rule 1 asks for.
+   Variation is recorded as in exploration and the comparison repeated. After two inputs of
+   a class showed no variation the class is left alone, which bounds the cost for a
+   candidate that really prints wrong values. A difference in wording, line count or status
+   never triggers these runs: no mask could remove it.
+
+What remains: `replay` without `--reference` cannot confirm anything and reports such an
+input as a divergence; a value that changes only rarely (a date at midnight) can be missed
+by all runs; and the 1 % bound assumes independent, uniformly ordered output, which a
+program that orders by memory address or scheduling need not follow.
 
 **The scratch path is the one substitution that is not learned.** The tool chose the
 scratch path itself, so replacing its literal occurrences by `<SCRATCH>` uses exact
@@ -186,9 +249,20 @@ disappear. It is not guaranteed to be globally minimal (two lines that must stay
 cannot be shortened one character at a time). Since an option and its value form a pair,
 the argument pass additionally tries to remove every two adjacent arguments.
 
+**Normalization.** Removal alone leaves accidents of the original input in the reproducer:
+one failing input shrinks to a file `in2.txt` containing `3`, another to `in1.txt`
+containing `m`, and the report lists one defect twice. At the fixpoint the reproducer is
+therefore normalized, each step only if the divergence stays: an input file that an
+argument names is renamed to `a`, `b`, ... (with its extension if the divergence needs
+it), and every letter and digit of standard input and of the file contents becomes `a`,
+or `0` for a digit that cannot become a letter. Another round of removal passes follows,
+so one-minimality holds for the final form. Arguments other than file names are not
+touched: replacing characters of an option would test a different interface.
+
 Up to two failing inputs per signature are minimized, smallest first; findings are then
-deduplicated by reproducer and signature. Minimizing every failing input would spend most
-of the run on re-finding the same reproducer.
+deduplicated by reproducer and signature, which after normalization merges inputs that
+fail for the same reason. Minimizing every failing input would spend most of the run on
+re-finding the same reproducer.
 
 ## Scoring
 

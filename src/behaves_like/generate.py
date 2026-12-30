@@ -300,6 +300,7 @@ class _Source:
         self.rng = rng
         self.delimiter = delimiter or ","
         self.words = [word for word in grammar.words if word]
+        self.lines = list(grammar.lines) if self.fmt in ("lines", "text") else []
         names = list(dict.fromkeys((*_NAMES, *self.words)))
         self.names = rng.sample(names, len(names))  # header, key and field names, shuffled
         self.columns = rng.randint(1, 5)  # usual number of fields in a row or keys in an object
@@ -348,7 +349,9 @@ class _Source:
         roll = rng.random()
         if roll < (0.1 if self.fmt == "text" else 0.03):
             return ""
-        if self.fmt in _TABULAR:
+        if self.lines and rng.random() < 0.7:  # one of the spec's example lines, as it is
+            record = rng.choice(self.lines)
+        elif self.fmt in _TABULAR:
             count = self.columns + (rng.choice((-1, 1)) if rng.random() < 0.1 else 0)
             record = self.delimiter.join(self._field(column) for column in range(count))
         elif self.fmt == "kv":
@@ -965,8 +968,9 @@ def generate_case(grammar: Grammar, rng: random.Random) -> Case:
     """A fresh test input for the command described by ``grammar``.
 
     Flags: 0-3 distinct ones (mostly 0-2, occasionally 4-5), each under one of its names and
-    with a value of its kind.  Positionals: a count within each one's bounds.  File values
-    name an input file created with content of the value's format, or a fresh output name.
+    with a value of its kind; a flag marked required is added in 95 % of the cases.
+    Positionals: a count within each one's bounds.  File values name an input file created
+    with content of the value's format, or a fresh output name.
     Stdin gets content of ``grammar.stdin_format`` in most cases without an input file
     operand and in 20 % of those with one.
 
@@ -982,7 +986,11 @@ def generate_case(grammar: Grammar, rng: random.Random) -> Case:
     flags = [flag for flag in grammar.flags if flag.names]
     valued = [(flag, flag.value) for flag in flags if flag.value is not None]
     wanted = rng.choices(range(6), weights=(26, 32, 23, 11, 5, 3))[0]
-    groups = [draft.flag(flag) for flag in rng.sample(flags, min(wanted, len(flags)))]
+    chosen = rng.sample(flags, min(wanted, len(flags)))
+    for flag in flags:  # a required option is there in 95 % of the cases
+        if flag.required and flag not in chosen and rng.random() < 0.95:
+            chosen.insert(rng.randint(0, len(chosen)), flag)
+    groups = [draft.flag(flag) for flag in chosen]
     if valued and rng.random() < 0.03:  # one flag twice with different values
         flag, spec = rng.choice(valued)
         first = second = draft.value(spec)

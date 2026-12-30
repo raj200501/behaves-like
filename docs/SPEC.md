@@ -55,6 +55,7 @@ max = 3
 
 [tokens]
 words = ["apple", "Apple", "10", "9", "-3", "1.5"]   # vocabulary for generated content
+lines = ["apple 10", "Apple 9"]                      # whole lines for line-oriented content
 
 [env]
 LINESORT_COLUMNS = "80"                # extra environment variables for every run
@@ -79,7 +80,7 @@ files = { "names.txt" = "bob\nAlice\nalice\n" }
 | `[stdin]` | table | `format = "lines"` | format of standard input |
 | `[[flag]]` | array of tables | none | options |
 | `[[positional]]` | array of tables | none | operands, in command-line order |
-| `[tokens]` | table | none | `words`: list of strings used as vocabulary in generated content and string values |
+| `[tokens]` | table | none | `words`: list of strings used as vocabulary in generated content and string values. `lines`: list of whole example lines (no line breaks); when given, about 70 % of the lines generated for `lines` and `text` content are one of them, unchanged, and the rest are composed from the vocabulary as usual. Use it when a line has a syntax of its own: a date, an expression, a template. |
 | `[env]` | table | none | environment variables (string values) added to the fixed environment of every run |
 | `[[example]]` | array of tables | none | seed inputs |
 
@@ -96,6 +97,7 @@ files = { "names.txt" = "bob\nAlice\nalice\n" }
 |---|---|---|
 | `names` | list of strings | every spelling of the option (`-k`, `--key`); required |
 | `value` | string | value kind (below); omit for a switch |
+| `required` | boolean | the command needs this option to do its job; generated inputs then almost always include it (default: false) |
 | `min`, `max` | number | bounds of an `int` or `float` value |
 | `choices` | list of strings | the allowed values of a `choice` |
 | `chars` | string | candidate characters for a `char` |
