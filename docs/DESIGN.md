@@ -267,6 +267,17 @@ input as a divergence; a value that changes only rarely (a date at midnight) can
 by all runs; and the 1 % bound assumes independent, uniformly ordered output, which a
 program that orders by memory address or scheduling need not follow.
 
+One more case is not chance at all. On a quiet machine a short duration, printed with
+three decimals, can be the same in every run of the reference, and an equivalent
+implementation that needs a few microseconds more prints another value every time. No
+number of further reference runs produces evidence, the class has no mask if none of its
+other inputs varied, and the difference is reported. It happened in continuous integration
+to the check of the line-sort fixture, whose suite of example inputs is small; the check
+now leaves out differences confined to output that the fixture's manifest declares
+run-dependent. The tool itself is unchanged: reporting a value that was never seen to vary
+is the stated rule, and the alternative, guessing that a number is a duration, is what
+measured masking exists to avoid.
+
 **The scratch path is the one substitution that is not learned.** The tool chose the
 scratch path itself, so replacing its literal occurrences by `<SCRATCH>` uses exact
 knowledge, not a guess. Each stream where it occurred is listed in the mask report.
