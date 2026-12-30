@@ -1,0 +1,48 @@
+behaves-like 0.1.0
+reference: /usr/bin/printf
+candidate: dash -c 'printf "$@"' dash
+
+inputs: 300 (300 scored, 0 flaky)   behavior classes: 143   runs: 914 reference, 457 candidate
+new classes per 100 inputs: 59, 48, 36
+masks learned from reference runs: none (reference output was stable)
+
+score
+  classes agreeing: 82/143 = 0.573  (95% bootstrap interval 0.490-0.657)
+  inputs agreeing:  187/300 = 0.623  (95% bootstrap interval 0.567-0.677)
+
+divergences: 5 distinct
+[1] stderr:missing
+    seen on 88 input(s) in 47 class(es): k011 k015 k023 k024 k027 k028 and 41 more
+    reproducer (2 units, from 4, one-minimal): args=["", ""]
+    stderr [missing] line 1: expected "/usr/bin/printf: warning: ignoring excess arguments, starting with ‘’", got ""
+    expected: exit:0 stderr="/usr/bin/printf: warning: ignoring excess arguments, starting with ‘’\n"
+    actual:   exit:0
+[2] status:exit:1->exit:2
+    seen on 12 input(s) in 8 class(es): k022 k033 k050 k055 k062 k106 and 2 more
+    reproducer (0 units, from 0, one-minimal): args=[]
+    status [exit:1->exit:2] expected exit:1, got exit:2
+    expected: exit:1 stderr="/usr/bin/printf: missing operand\nTry '/usr/bin/printf --help' for more information.\n"
+    actual:   exit:2 stderr="dash: 1: printf: usage: printf format [arg ...]\n"
+[3] status:exit:0->exit:2;stdout:missing
+    seen on 11 input(s) in 4 class(es): k017 k030 k110 k138
+    reproducer (4 units, from 6, one-minimal): args=["-Z", ""]
+    status [exit:0->exit:2] expected exit:0, got exit:2
+    stdout [missing] line 1: expected "-Z", got ""
+    expected: exit:0 stdout="-Z" stderr="/usr/bin/printf: warning: ignoring excess arguments, starting with ‘’\n"
+    actual:   exit:2 stderr="dash: 1: printf: Illegal option -Z\n"
+[4] status:exit:0->exit:2;stderr:unexpected;stdout:missing
+    seen on 1 input(s) in 1 class(es): k056
+    reproducer (3 units, from 3, one-minimal): args=["-0"]
+    status [exit:0->exit:2] expected exit:0, got exit:2
+    stdout [missing] line 1: expected "-0", got ""
+    stderr [unexpected] line 1: expected "", got "dash: 1: printf: Illegal option -0"
+    expected: exit:0 stdout="-0"
+    actual:   exit:2 stderr="dash: 1: printf: Illegal option -0\n"
+[5] stdout:content
+    seen on 1 input(s) in 1 class(es): k034
+    reproducer (5 units, from 32, one-minimal): args=["%a", "9"]
+    stdout [content] line 1: expected "0x9p+0", got "0x1.2p+3"
+    expected: exit:0 stdout="0x9p+0"
+    actual:   exit:0 stdout="0x1.2p+3"
+
+result: DIVERGES

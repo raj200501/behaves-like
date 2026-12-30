@@ -1,0 +1,4 @@
+reference: printf (GNU coreutils) 9.4
+candidate: dash 0.5.12-6ubuntu5 (builtin printf)
+candidate: GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu) (builtin printf)
+system: Linux x86_64

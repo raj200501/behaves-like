@@ -1,0 +1,60 @@
+behaves-like 0.1.0
+reference: /usr/bin/printf
+candidate: bash -c 'printf "$@"' bash
+
+inputs: 300 (300 scored, 0 flaky)   behavior classes: 143   runs: 1324 reference, 662 candidate
+new classes per 100 inputs: 59, 48, 36
+masks learned from reference runs: none (reference output was stable)
+
+score
+  classes agreeing: 88/143 = 0.615  (95% bootstrap interval 0.538-0.692)
+  inputs agreeing:  195/300 = 0.650  (95% bootstrap interval 0.597-0.703)
+
+divergences: 7 distinct
+[1] stderr:missing
+    seen on 88 input(s) in 47 class(es): k011 k015 k023 k024 k027 k028 and 41 more
+    reproducer (2 units, from 4, one-minimal): args=["", ""]
+    stderr [missing] line 1: expected "/usr/bin/printf: warning: ignoring excess arguments, starting with ‘’", got ""
+    expected: exit:0 stderr="/usr/bin/printf: warning: ignoring excess arguments, starting with ‘’\n"
+    actual:   exit:0
+[2] status:exit:0->exit:2;stdout:missing
+    seen on 11 input(s) in 4 class(es): k017 k030 k110 k138
+    reproducer (4 units, from 6, one-minimal): args=["-Z", ""]
+    status [exit:0->exit:2] expected exit:0, got exit:2
+    stdout [missing] line 1: expected "-Z", got ""
+    expected: exit:0 stdout="-Z" stderr="/usr/bin/printf: warning: ignoring excess arguments, starting with ‘’\n"
+    actual:   exit:2 stderr="bash: line 1: printf: -Z: invalid option\nprintf: usage: printf [-v var] format [arguments]\n"
+[3] status:exit:1->exit:0
+    seen on 3 input(s) in 1 class(es): k083
+    reproducer (23 units, from 24, one-minimal): args=["%i", "9900000000000000000"]
+    status [exit:1->exit:0] expected exit:1, got exit:0
+    expected: exit:1 stdout="9223372036854775807" stderr="/usr/bin/printf: ‘9900000000000000000’: Numerical result out of range\n"
+    actual:   exit:0 stdout="9223372036854775807" stderr="bash: line 1: printf: warning: 9900000000000000000: Numerical result out of range\n"
+[4] status:exit:1->exit:0
+    seen on 3 input(s) in 1 class(es): k083
+    reproducer (23 units, from 26, one-minimal): args=["%d", "9900000000000000000"]
+    status [exit:1->exit:0] expected exit:1, got exit:0
+    expected: exit:1 stdout="9223372036854775807" stderr="/usr/bin/printf: ‘9900000000000000000’: Numerical result out of range\n"
+    actual:   exit:0 stdout="9223372036854775807" stderr="bash: line 1: printf: warning: 9900000000000000000: Numerical result out of range\n"
+[5] status:exit:0->exit:2;stderr:unexpected;stdout:missing
+    seen on 1 input(s) in 1 class(es): k056
+    reproducer (3 units, from 3, one-minimal): args=["-0"]
+    status [exit:0->exit:2] expected exit:0, got exit:2
+    stdout [missing] line 1: expected "-0", got ""
+    stderr [unexpected] line 1: expected "", got "bash: line 1: printf: -0: invalid option"
+    expected: exit:0 stdout="-0"
+    actual:   exit:2 stderr="bash: line 1: printf: -0: invalid option\nprintf: usage: printf [-v var] format [arguments]\n"
+[6] status:exit:1->exit:2
+    seen on 1 input(s) in 1 class(es): k050
+    reproducer (0 units, from 0, one-minimal): args=[]
+    status [exit:1->exit:2] expected exit:1, got exit:2
+    expected: exit:1 stderr="/usr/bin/printf: missing operand\nTry '/usr/bin/printf --help' for more information.\n"
+    actual:   exit:2 stderr="printf: usage: printf [-v var] format [arguments]\n"
+[7] stdout:content
+    seen on 1 input(s) in 1 class(es): k034
+    reproducer (27 units, from 32, one-minimal): args=["%*a", "", "a", "9900000000000000000"]
+    stdout [content] line 1: expected "0x0p+0", got "0x0p+00x0p+0"
+    expected: exit:1 stdout="0x0p+0" stderr="/usr/bin/printf: ‘a’: expected a numeric value\n/usr/bin/printf: ‘9900000000000000000’: Numerical result out of range\n/usr/bin/printf: invalid field widt... (189 bytes)"
+    actual:   exit:1 stdout="0x0p+00x0p+0" stderr="bash: line 1: printf: a: invalid number\nbash: line 1: printf: warning: 9900000000000000000: Numerical result out of range\n"
+
+result: DIVERGES

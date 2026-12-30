@@ -1,0 +1,142 @@
+{
+ "cases": [
+  {
+   "class": "r001",
+   "expected": {
+    "exit_code": 0,
+    "files": [],
+    "root": "<SCRATCH>",
+    "status": "exit:0",
+    "stderr": "/usr/bin/printf: warning: ignoring excess arguments, starting with \u2018\u2019\n",
+    "stdout": ""
+   },
+   "id": "r0001",
+   "input": {
+    "args": [
+     "",
+     ""
+    ]
+   },
+   "origin": "minimized"
+  },
+  {
+   "class": "r002",
+   "expected": {
+    "exit_code": 1,
+    "files": [],
+    "root": "<SCRATCH>",
+    "status": "exit:1",
+    "stderr": "/usr/bin/printf: missing operand\nTry '/usr/bin/printf --help' for more information.\n",
+    "stdout": ""
+   },
+   "id": "r0002",
+   "input": {
+    "args": []
+   },
+   "origin": "minimized"
+  },
+  {
+   "class": "r003",
+   "expected": {
+    "exit_code": 0,
+    "files": [],
+    "root": "<SCRATCH>",
+    "status": "exit:0",
+    "stderr": "/usr/bin/printf: warning: ignoring excess arguments, starting with \u2018\u2019\n",
+    "stdout": "-Z"
+   },
+   "id": "r0003",
+   "input": {
+    "args": [
+     "-Z",
+     ""
+    ]
+   },
+   "origin": "minimized"
+  },
+  {
+   "class": "r004",
+   "expected": {
+    "exit_code": 0,
+    "files": [],
+    "root": "<SCRATCH>",
+    "status": "exit:0",
+    "stderr": "",
+    "stdout": "-0"
+   },
+   "id": "r0004",
+   "input": {
+    "args": [
+     "-0"
+    ]
+   },
+   "origin": "minimized"
+  },
+  {
+   "class": "r005",
+   "expected": {
+    "exit_code": 0,
+    "files": [],
+    "root": "<SCRATCH>",
+    "status": "exit:0",
+    "stderr": "",
+    "stdout": "0x9p+0"
+   },
+   "id": "r0005",
+   "input": {
+    "args": [
+     "%a",
+     "9"
+    ]
+   },
+   "origin": "minimized"
+  }
+ ],
+ "classes": [
+  {
+   "fingerprint": "exit:0 | err: P : warning : ignoring excess arguments , starting with \u2018 \u2019 | out: empty | files: -",
+   "id": "r001",
+   "masks": []
+  },
+  {
+   "fingerprint": "exit:1 | err: P : missing operand+ | out: empty | files: -",
+   "id": "r002",
+   "masks": []
+  },
+  {
+   "fingerprint": "exit:0 | err: P : warning : ignoring excess arguments , starting with \u2018 \u2019 | out: n=1-!,w=1u,c=a,h=n | files: -",
+   "id": "r003",
+   "masks": []
+  },
+  {
+   "fingerprint": "exit:0 | err: - | out: n=1-!,w=1u,c=d,h=n | files: -",
+   "id": "r004",
+   "masks": []
+  },
+  {
+   "fingerprint": "exit:0 | err: - | out: n=1-!,w=1u,c=m,h=d | files: -",
+   "id": "r005",
+   "masks": []
+  }
+ ],
+ "config": {
+  "budget": 300,
+  "clock_wait": 1.1,
+  "run": {
+   "env": {},
+   "max_file_bytes": 1048576,
+   "max_files": 256,
+   "max_output": 1048576,
+   "timeout": 5.0
+  },
+  "seed": 1,
+  "strategy": "novelty"
+ },
+ "grammar": {},
+ "notes": [
+  "regression suite: 5 reproducer(s) found against dash -c 'printf \"$@\"' dash"
+ ],
+ "reference": "/usr/bin/printf",
+ "reference_runs": 0,
+ "schema": "behaves-like/suite/1"
+}

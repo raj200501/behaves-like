@@ -1,0 +1,46 @@
+# Interface of the POSIX printf utility: printf FORMAT [ARGUMENT]...
+# Used by examples/installed_printf.sh to compare installed implementations.
+version = 1
+help = false          # --help and --version exist in one of the implementations only
+
+[stdin]
+format = "none"
+
+[[positional]]
+name = "FORMAT"
+value = "string"
+min = 1
+max = 1
+examples = [
+    '%s\n', '%d\n', '%5d|', '%-5d|', '%05d', '%+d', '% d', '%x', '%X', '%o', '%u', '%i',
+    '%c', '%%', '%5s|', '%-5s|', '%.3s|', '%5.2f', '%e', '%g', '%b', '%s %s\n', 'a\tb\n',
+    '\101', '\\', '%*d', '%.*f', '%s', 'plain', '%s:%d\n', '%3c|', '%.0f', '%#x', '%#o',
+]
+
+[[positional]]
+name = "ARGUMENT"
+value = "string"
+min = 0
+max = 3
+examples = [
+    'hello', '42', '-7', '3.14159', '0x1f', '010', 'abc', 'a b', '1e3', "'A", '\n',
+    '99999999999999999999', '+5', ' 12', '12abc', '0', '-0', '2.5', 'A', '\101',
+]
+
+[[example]]
+args = ['%s\n', 'hello']
+
+[[example]]
+args = ['%5d|%-5d|\n', '42', '-7']
+
+[[example]]
+args = ['%s %s\n', 'a', 'b', 'c']
+
+[[example]]
+args = ['%b\n', 'tab\there']
+
+[[example]]
+args = ['%d\n', 'abc']
+
+[[example]]
+args = ['%.2f %e\n', '3.14159', '1e3']
