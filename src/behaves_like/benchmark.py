@@ -68,6 +68,13 @@ def _evaluate_candidate(
         for r in results
         if compare_observations(r.case.expected, r.actual, masking=False) is not None
     )
+    # what a replay without the reference reports: the suite's own masks, no confirmation runs
+    unconfirmed = sum(
+        1
+        for stored, r in zip(suite.cases, results, strict=True)
+        if not stored.flaky
+        and compare_observations(stored.expected, r.actual, suite.masks_for(stored)) is not None
+    )
     per_budget = {}
     for budget in budgets:
         scored = [r for r in results[:budget] if not r.case.flaky]
@@ -86,6 +93,7 @@ def _evaluate_candidate(
         "first_failure": failing[0] if failing else None,
         "failing_inputs": len(failing),
         "failing_inputs_unmasked": raw_failing,
+        "failing_inputs_unconfirmed": unconfirmed,
         "confirmation_runs": report.reference_runs - suite.reference_runs,
         "budgets": per_budget,
     }
@@ -137,8 +145,10 @@ def _evaluate_program(
             }
         )
     reproducers = []
+    minimizing = {"seconds": 0.0, "runs": 0}
     if minimize:
         suite = suites[0][0]  # novelty, seed 0
+        started = time.monotonic()
         for candidate in manifest["candidates"]:
             if candidate["truth"] != "divergent":
                 continue
@@ -161,6 +171,9 @@ def _evaluate_program(
                 }
                 for f in report.findings
             ]
+            minimizing["runs"] += report.candidate_runs + report.reference_runs
+            minimizing["runs"] -= len(suite.cases) + suite.reference_runs
+        minimizing["seconds"] = round(time.monotonic() - started, 1)
     return {
         "name": manifest["name"],
         "candidates": {
@@ -171,6 +184,7 @@ def _evaluate_program(
         "grammar": list(grammar.notes),
         "runs": entries,
         "reproducers": reproducers,
+        "minimization": minimizing,
     }
 
 
@@ -243,6 +257,8 @@ def summarize(programs: list[dict[str, Any]], budgets: list[int]) -> dict[str, A
         "equivalent_gradings": len(equivalent),
         "flagged_with_masking": sum(1 for c in equivalent if c["failing_inputs"] > 0),
         "flagged_without_masking": sum(1 for c in equivalent if c["failing_inputs_unmasked"] > 0),
+        "flagged_unconfirmed": sum(1 for c in equivalent if c["failing_inputs_unconfirmed"] > 0),
+        "inputs_flagged_unconfirmed": sum(c["failing_inputs_unconfirmed"] for c in equivalent),
         "inputs_flagged_with_masking": sum(c["failing_inputs"] for c in equivalent),
         "inputs_flagged_without_masking": sum(c["failing_inputs_unmasked"] for c in equivalent),
         "inputs_graded": sum(
@@ -274,6 +290,9 @@ def summarize(programs: list[dict[str, Any]], budgets: list[int]) -> dict[str, A
     if reproducers:
         summary["reproducers"] = {
             "count": len(reproducers),
+            "variants": len(
+                {(p["name"], f["candidate"]) for p in programs for f in p["reproducers"]}
+            ),
             "median_original_size": statistics.median(f["original_size"] for f in reproducers),
             "median_size": statistics.median(f["size"] for f in reproducers),
             "max_size": max(f["size"] for f in reproducers),
@@ -287,11 +306,30 @@ def summarize(programs: list[dict[str, Any]], budgets: list[int]) -> dict[str, A
         "program_runs": reference_runs + candidate_runs,
         "explore_seconds": round(sum(r["explore_seconds"] for r in all_runs), 1),
         "replay_seconds": round(sum(r["replay_seconds"] for r in all_runs), 1),
+        "minimize_seconds": round(sum(p["minimization"]["seconds"] for p in programs), 1),
+        "minimize_runs": sum(p["minimization"]["runs"] for p in programs),
         "runs_per_second": round((reference_runs + candidate_runs) / seconds, 1)
         if seconds
         else None,
     }
     return summary
+
+
+def _hardware() -> dict[str, Any]:
+    """Processor model and memory size, where the system tells (Linux); None otherwise."""
+    model = None
+    try:
+        for line in Path("/proc/cpuinfo").read_text().splitlines():
+            if line.startswith("model name"):
+                model = line.partition(":")[2].strip()
+                break
+    except OSError:
+        pass
+    try:
+        memory = round(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30, 1)
+    except (ValueError, OSError, AttributeError):
+        memory = None
+    return {"cpu_model": model, "memory_gib": memory}
 
 
 def _fmt(value: Any) -> str:
@@ -306,8 +344,10 @@ def render_markdown(result: dict[str, Any]) -> str:
     budgets = [str(b) for b in config["budgets"]]
     lines = [
         f"Produced by `behaves-like bench --budget {config['budget']} --runs {config['runs']}`"
-        f" on {env['date']} ({env['platform']}, {env['cpus']} CPUs, Python {env['python']},"
-        f" behaves-like {env['version']}).",
+        f" on {env['date']} ({env['platform']}, {env['cpus']} CPUs"
+        + (f" ({env['cpu_model']})" if env.get("cpu_model") else "")
+        + (f", {env['memory_gib']} GiB RAM" if env.get("memory_gib") else "")
+        + f", Python {env['python']}, behaves-like {env['version']}).",
         "",
         "Fixture programs: "
         + ", ".join(
@@ -384,9 +424,11 @@ def render_markdown(result: dict[str, Any]) -> str:
         "",
         "| comparison | gradings flagged | inputs flagged |",
         "|---|---|---|",
-        f"| with learned masks | {alarms['flagged_with_masking']} | "
-        f"{alarms['inputs_flagged_with_masking']} |",
-        f"| raw, no masks | {alarms['flagged_without_masking']} | "
+        f"| learned masks and confirmation runs (`compare`) | "
+        f"{alarms['flagged_with_masking']} | {alarms['inputs_flagged_with_masking']} |",
+        f"| learned masks only (`replay` without `--reference`) | "
+        f"{alarms['flagged_unconfirmed']} | {alarms['inputs_flagged_unconfirmed']} |",
+        f"| raw output, no masks (`--no-mask`) | {alarms['flagged_without_masking']} | "
         f"{alarms['inputs_flagged_without_masking']} |",
         "",
         "Mean width of the 95 % bootstrap interval for divergent candidates "
@@ -407,7 +449,8 @@ def render_markdown(result: dict[str, Any]) -> str:
         lines += [
             "",
             f"Minimized reproducers (novelty, seed 0, budget {budgets[-1]}): {rep['count']} "
-            f"findings; median size {_fmt(rep['median_size'])} units, from a median of "
+            f"findings for {rep['variants']} variants after deduplication; "
+            f"median size {_fmt(rep['median_size'])} units, from a median of "
             f"{_fmt(rep['median_original_size'])} before shrinking; largest {rep['max_size']}; "
             f"{rep['one_minimal']} of {rep['count']} one-minimal; median "
             f"{_fmt(rep['median_tests'])} predicate tests each.",
@@ -415,10 +458,11 @@ def render_markdown(result: dict[str, Any]) -> str:
     timing = summary["time"]
     lines += [
         "",
-        f"Run time: {timing['program_runs']} program runs; exploration "
-        f"{timing['explore_seconds']} s, replay {timing['replay_seconds']} s "
-        f"(sums over concurrent tasks); {_fmt(timing['runs_per_second'])} runs per second; "
-        f"whole benchmark {result['elapsed_seconds']} s wall clock.",
+        f"Run time: {timing['program_runs']} program runs for exploration and grading "
+        f"(exploration {timing['explore_seconds']} s, grading {timing['replay_seconds']} s, "
+        f"summed over concurrent tasks; {_fmt(timing['runs_per_second'])} runs per second), "
+        f"{timing['minimize_runs']} more for minimization ({timing['minimize_seconds']} s); "
+        f"whole benchmark {result['elapsed_seconds']} s wall clock with {config['jobs']} jobs.",
     ]
     return "\n".join(lines) + "\n"
 
@@ -460,6 +504,7 @@ def run_bench(
             "date": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%d"),
             "platform": platform.platform(),
             "cpus": os.cpu_count(),
+            **_hardware(),
             "python": platform.python_version(),
             "version": __version__,
         },
