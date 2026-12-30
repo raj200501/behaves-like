@@ -32,8 +32,11 @@ def command(base: Path, relative: str) -> str:
 
 
 def test_there_are_fixture_programs() -> None:
-    assert len(MANIFESTS) >= 2
+    assert len(MANIFESTS) >= 8
     assert all(load(path)["name"] == path.parent.name for path in MANIFESTS)
+    # the benchmark summary counts variants by id across all programs
+    ids = [c["id"] for path in MANIFESTS for c in load(path)["candidates"]]
+    assert len(ids) == len(set(ids))
 
 
 @pytest.mark.parametrize("path", MANIFESTS, ids=lambda p: p.parent.name)
