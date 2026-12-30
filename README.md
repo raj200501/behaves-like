@@ -239,9 +239,12 @@ two replays from a fresh clone without installing anything.
 | `behaves-like minimize CASE --reference CMD --candidate CMD` | shrink one failing input |
 | `behaves-like bench [--budget N] [--runs N] [--smoke]` | run the evaluation on the fixture programs |
 
-Useful options: `--seed N` (same seed and budget give the same suite), `--strategy
-novelty|random`, `--stderr exact|presence|ignore`, `--no-mask`, `--timeout SECONDS`,
-`--max-output BYTES`, `--jobs N`. `behaves-like COMMAND --help` lists all of them.
+Useful options: `--seed N`, `--strategy novelty|random`, `--stderr exact|presence|ignore`,
+`--no-mask`, `--timeout SECONDS`, `--max-output BYTES`, `--jobs N`.
+`behaves-like COMMAND --help` lists all of them. For a reference whose output does not
+vary, the same seed and budget give the same suite and the same report, byte for byte and
+whatever the number of jobs; where the output varies, the values recorded as evidence for
+a mask differ from run to run, because they are measured.
 
 The JSON report and the suite file follow a versioned schema, documented in
 [docs/SCHEMA.md](docs/SCHEMA.md). `--format junit` writes one test case per behavior class

@@ -331,6 +331,20 @@ def test_the_same_seed_gives_the_same_report(
     assert reports[0]["classes"] != reports[2]["classes"]
 
 
+def test_the_report_does_not_depend_on_the_number_of_jobs(
+    capsys: pytest.CaptureFixture[str], reference_cmd: str, divergent_cmd: str, seeds_dir: Path
+) -> None:
+    base = ("compare", "--reference", reference_cmd, "--candidate", divergent_cmd)
+    options = ("--seeds", seeds_dir, "--budget", "50", "--no-out", "--format", "json", *FAST)
+    reports = []
+    for jobs in ("1", "4"):
+        code, out, _ = run(capsys, *base, *options, "--jobs", jobs)
+        report = json.loads(out)
+        assert code == 1 and report.pop("elapsed_seconds") >= 0
+        reports.append(report)
+    assert reports[0]["findings"] and reports[0] == reports[1]
+
+
 def test_a_time_budget_is_recorded_as_one(
     capsys: pytest.CaptureFixture[str], reference_cmd: str, tmp_path: Path
 ) -> None:
