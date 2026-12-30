@@ -126,3 +126,27 @@ def test_installed_program_section_matches_the_committed_reports() -> None:
     share = re.search(r"accounts for (\d+) of the (\d+) inputs", section)
     assert share is not None
     assert f"seen on {share[1]} input(s)" in reports and f"inputs: {share[2]} " in reports
+
+
+def test_commands_and_options_named_in_the_readme_exist() -> None:
+    import argparse
+
+    from behaves_like.cli import build_parser
+
+    actions = build_parser()._subparsers._group_actions  # type: ignore[union-attr]
+    subparsers = next(a for a in actions if isinstance(a, argparse._SubParsersAction)).choices
+    options = {
+        name: {text for action in parser._actions for text in action.option_strings}
+        for name, parser in subparsers.items()
+    }
+    section = README.split("\n## Commands\n", 1)[1].split("\n## Writing a spec file\n", 1)[0]
+    rows = re.findall(r"^\| `behaves-like (\w+) ([^`]*)` \|", section, re.M)
+    assert [name for name, _ in rows] == list(options)  # every command, in the parser's order
+    for name, usage in rows:
+        for option in re.findall(r"(?<![\w-])--?[a-z][a-z-]*", usage):
+            assert option in options[name], f"{name}: {option} is in the README only"
+    paragraph = section.split("Useful options:", 1)[1].split("\n\n", 1)[0]
+    named = set(re.findall(r"`(--[a-z][a-z-]*)", paragraph))
+    assert len(named) >= 7
+    for option in named:
+        assert option in options["compare"], f"{option} is not an option of compare"
