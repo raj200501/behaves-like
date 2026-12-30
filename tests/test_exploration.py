@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import pytest
@@ -192,8 +193,26 @@ def test_clock_dependent_output_gets_a_delayed_second_run(tmp_path: Path, fast: 
     assert all(m.line == 0 and not m.shared for c in suite.cases for m in c.masks)
     assert any("clock perturbation" in note for note in suite.notes)
     assert api.grade(suite, reference).agrees
-    unmeasured = explore(reference, fast, seeds=seeds, only_seeds=True, use_help=False)
-    assert not unmeasured.all_masks()  # with the wait disabled both runs print the same second
+    # with the wait disabled both runs of an input print the same second: nothing is learned
+    assert not explore_within_one_second(reference, fast, seeds).all_masks()
+
+
+def explore_within_one_second(reference: str, fast: RunConfig, seeds: Path) -> Suite:
+    """Explore without the wait so that every reference run falls into one second of the clock.
+
+    Two runs of an input print the same second only if the clock does not tick between them,
+    which no fixed delay guarantees.  The exploration therefore starts just after a tick and
+    is kept only if the clock still shows that second when it returns: then every run in
+    between printed it.  A loaded machine can need more than one attempt; after five the test
+    is skipped instead of being decided by the clock.
+    """
+    for _ in range(5):
+        time.sleep(1.0 - time.time() % 1.0)
+        second = int(time.time())
+        suite = explore(reference, fast, seeds=seeds, only_seeds=True, use_help=False)
+        if int(time.time()) == second:
+            return suite
+    pytest.skip("five explorations in a row did not fit between two ticks of the clock")
 
 
 COINCIDENCE_PROGRAM = """
