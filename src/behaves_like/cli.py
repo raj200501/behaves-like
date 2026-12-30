@@ -254,10 +254,11 @@ def _run_config(args: argparse.Namespace) -> RunConfig:
     return RunConfig(timeout=args.timeout, max_output=args.max_output)
 
 
-def _budget(args: argparse.Namespace) -> int:
+def _budget(args: argparse.Namespace) -> int | None:
+    """The number of inputs to run; None with --time, which then alone ends the generation."""
     if args.budget is not None:
         return int(args.budget)
-    return 1_000_000 if args.time is not None else 200
+    return None if args.time is not None else 200
 
 
 def _load_case(path: Path) -> Case:

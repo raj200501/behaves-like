@@ -37,6 +37,7 @@ graded against it.
 from __future__ import annotations
 
 import random
+import sys
 import time
 from collections import Counter, deque
 from collections.abc import Sequence
@@ -69,8 +70,8 @@ EXTRA_RUNS = 3  # further reference runs of an input with a line of a form that 
 
 @dataclass(frozen=True)
 class ExploreConfig:
-    budget: int = 200  # number of distinct inputs to run
-    time_limit: float | None = None  # stop after this many seconds instead, when given
+    budget: int | None = 200  # number of distinct inputs to run; None: until the time limit
+    time_limit: float | None = None  # stop after this many seconds, when given
     seed: int = 0
     strategy: str = "novelty"
     clock_wait: float = 1.1  # seconds between the reference runs of clock-dependent output
@@ -207,6 +208,8 @@ def explore_reference(
     config = config or ExploreConfig()
     if config.strategy not in STRATEGIES:
         raise ValueError(f"strategy must be one of {STRATEGIES}")
+    if config.budget is None and config.time_limit is None and not config.only_seeds:
+        raise ValueError("an input budget or a time limit is needed")
     rng = random.Random(config.seed)
     argv = reference_command(reference)
     env = tuple(sorted({**dict(grammar.env), **dict(config.run.env)}.items()))
@@ -222,6 +225,9 @@ def explore_reference(
         },
         grammar=grammar.to_json(),
     )
+    if config.time_limit is not None:  # such a suite depends on the speed of the machine
+        suite.config["time_limit"] = config.time_limit
+    budget = config.budget if config.budget is not None else sys.maxsize
     classes: dict[str, BehaviorClass] = {}
     counts: Counter[str] = Counter()
     corpus: list[_Entry] = []
@@ -275,7 +281,7 @@ def explore_reference(
     by_id: dict[str, BehaviorClass] = {}
     clock_inputs = 0
     duplicates = 0
-    while len(suite.cases) < config.budget:
+    while len(suite.cases) < budget:
         if config.time_limit is not None and time.monotonic() - started >= config.time_limit:
             break
         if pending:
@@ -287,7 +293,7 @@ def explore_reference(
         key = case.key()
         if key in seen:
             duplicates += 1
-            if duplicates > 20 * max(config.budget, 50):
+            if duplicates > 20 * max(config.budget or len(seen), 50):
                 suite.notes.append("generation stopped early: no new distinct inputs")
                 break
             continue

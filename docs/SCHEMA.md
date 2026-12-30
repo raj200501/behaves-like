@@ -74,7 +74,7 @@ of that stream are compared as a multiset.
 | `reference`, `candidate` | string | the two commands |
 | `agrees` | boolean | true when the candidate agreed on every behavior class; the process exit status is 0 exactly then |
 | `graded` | boolean | false when no input could be scored: there were no inputs, or the reference disagreed with itself on every one. There is no verdict then: `agrees` is false and the exit status is 2 |
-| `config` | object | `seed`, `budget`, `strategy`, `clock_wait`, `run` (limits and extra environment), `stderr` (comparison mode), `masking` |
+| `config` | object | `seed`, `budget` (null when only a time limit ended the generation), `time_limit` (seconds; present only when one was set), `strategy`, `clock_wait`, `run` (limits and extra environment), `stderr` (comparison mode), `masking` |
 | `score` | object | see below |
 | `strength` | object | how much the suite exercised: `inputs`, `scored_inputs`, `classes`, and `saturation` = `{"window": 100, "new_classes": [...]}`, the number of classes first reached in each successive window of 100 inputs |
 | `classes` | list | one entry per behavior class: `id`, `fingerprint`, `inputs`, `agree`, `masks` |
@@ -135,7 +135,7 @@ generator.
 |---|---|---|
 | `schema` | string | `behaves-like/suite/1` |
 | `reference` | string | the command the suite was built from |
-| `config` | object | `seed`, `budget`, `strategy`, `clock_wait`, `run` |
+| `config` | object | `seed`, `budget` (null when only a time limit ended the generation), `time_limit` (seconds; present only when one was set, and such a suite depends on the speed of the machine), `strategy`, `clock_wait`, `run` |
 | `grammar` | object | the interface as understood: `flags`, `positionals`, `stdin`, `words`, `lines`, `env`, `seeds` (a count), `notes` |
 | `classes` | list | `id`, `fingerprint`, `masks` (masks shared by the inputs of the class) |
 | `cases` | list | inputs in the order they were run (below) |

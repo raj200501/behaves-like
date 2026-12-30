@@ -152,7 +152,11 @@ same suite comparable.
 
 **Determinism.** All randomness comes from one seeded generator. For a deterministic
 reference the same seed and budget give the same suite, byte for byte, and a smaller budget
-gives a prefix of the inputs of a larger one.
+gives a prefix of the inputs of a larger one. A run that is limited by time (`--time`)
+gives a prefix whose length depends on the speed of the machine; the suite and the report
+record the time limit, and the input budget as null, so that such a suite is recognizable.
+(The command line used to pass a budget of one million inputs along with a time limit, and
+that number appeared in the report as if it had been asked for.)
 
 ## Nondeterminism: measured, typed, reported
 

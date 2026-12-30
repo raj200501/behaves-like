@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from behaves_like import api
 from behaves_like.discover import build_grammar
 from behaves_like.exploration import MIN_SHARE, ExploreConfig, explore_reference, mutation_share
@@ -28,6 +30,15 @@ def test_same_seed_and_budget_give_the_same_suite(
     assert len(first.cases) == 40 and len({c.case.key() for c in first.cases}) == 40
     assert [c.origin for c in first.cases[:2]] == ["seed", "seed"]
     assert first.reference_runs == 80  # two reference runs per input, no variation seen
+
+
+def test_generation_needs_a_budget_or_a_time_limit(reference_cmd: str, fast: RunConfig) -> None:
+    with pytest.raises(ValueError, match="an input budget or a time limit is needed"):
+        explore(reference_cmd, fast, budget=None)
+    suite = explore(reference_cmd, fast, budget=None, time_limit=0.5)
+    assert suite.cases and suite.config["budget"] is None and suite.config["time_limit"] == 0.5
+    both = explore(reference_cmd, fast, budget=3, time_limit=60)
+    assert len(both.cases) == 3 and both.config["budget"] == 3 and both.config["time_limit"] == 60
 
 
 def test_a_smaller_budget_is_a_prefix_of_a_larger_one(
