@@ -56,6 +56,18 @@ def resolve_command(command: str, cwd: str | None = None) -> tuple[str, ...]:
     return tuple(resolved)
 
 
+def reference_command(command: str) -> list[str]:
+    """``command`` resolved for running, after checking that its program can be started.
+
+    A candidate that cannot be started fails every input, which is a result.  A reference
+    that cannot be started is not an oracle: that is an error of the invocation.
+    """
+    argv = list(resolve_command(command))
+    if shutil.which(argv[0]) is None:
+        raise ValueError(f"reference command cannot be executed: {argv[0]}")
+    return argv
+
+
 class _Collector(threading.Thread):
     """Drain a pipe, keep at most ``limit`` bytes and report when the limit is exceeded."""
 

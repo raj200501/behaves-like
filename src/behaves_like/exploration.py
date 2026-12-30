@@ -53,7 +53,7 @@ from behaves_like.masking import (
     streams_of,
 )
 from behaves_like.model import Case, Observation, RunConfig
-from behaves_like.runner import canonical_root, resolve_command, run_case
+from behaves_like.runner import canonical_root, reference_command, run_case
 from behaves_like.suite import BehaviorClass, Suite, SuiteCase
 
 STRATEGIES = ("novelty", "random")
@@ -197,7 +197,7 @@ def explore_reference(
     if config.strategy not in STRATEGIES:
         raise ValueError(f"strategy must be one of {STRATEGIES}")
     rng = random.Random(config.seed)
-    argv = list(resolve_command(reference))
+    argv = reference_command(reference)
     env = tuple(sorted({**dict(grammar.env), **dict(config.run.env)}.items()))
     run = replace(config.run, env=env)
     suite = Suite(

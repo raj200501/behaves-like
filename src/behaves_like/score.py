@@ -38,6 +38,8 @@ class Proportion:
         return self.high - self.low
 
     def to_json(self) -> dict[str, Any]:
+        if not self.total:  # nothing was scored: there is no proportion to report
+            return {"agree": 0, "total": 0, "score": None, "low": None, "high": None}
         return {
             "agree": self.agree,
             "total": self.total,
@@ -116,7 +118,7 @@ class Score:
             "classes": self.classes.to_json(),
             "cases": self.cases.to_json(),
         }
-        if self.perfect:
+        if self.perfect and self.classes.total:
             out["zero_failure_bound"] = {
                 "classes": round(zero_failure_bound(self.classes.total, self.confidence), 6),
                 "cases": round(zero_failure_bound(self.cases.total, self.confidence), 6),

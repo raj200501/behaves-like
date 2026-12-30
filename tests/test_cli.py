@@ -210,6 +210,18 @@ def test_bad_files_exit_two(
     not_a_suite.write_text('{"schema": "something/else"}')
     code, _, err = run(capsys, "replay", not_a_suite, "--candidate", reference_cmd)
     assert code == 2 and "schema" in err
+    not_json = tmp_path / "case.json"
+    not_json.write_text("{not json")
+    code, _, err = run(
+        capsys, "minimize", not_json, "--reference", reference_cmd, "--candidate", reference_cmd
+    )
+    assert code == 2 and "case.json: not valid JSON" in err
+    code, out, err = run(
+        capsys,
+        *("compare", "--reference", reference_cmd, "--candidate", reference_cmd),
+        *("--out", not_json, "--budget", "5"),
+    )
+    assert (code, out) == (2, "") and "output directory expected" in err
 
 
 def test_candidate_that_cannot_be_run_is_a_divergence_not_a_crash(
@@ -221,3 +233,83 @@ def test_candidate_that_cannot_be_run_is_a_divergence_not_a_crash(
         *("--budget", "10", "--no-out", "--no-minimize", *FAST),
     )
     assert code == 1 and "exit:127" in out
+
+
+def test_a_reference_that_cannot_be_run_is_an_error_not_a_score(
+    capsys: pytest.CaptureFixture[str], reference_cmd: str, tmp_path: Path
+) -> None:
+    missing = "no-such-program-xyz --flag"
+    code, out, err = run(
+        capsys, "compare", "--reference", missing, "--candidate", missing, "--no-out"
+    )
+    assert (code, out) == (2, "")
+    assert "reference command cannot be executed: no-such-program-xyz" in err
+    suite = tmp_path / "suite.json"
+    code, _, err = run(capsys, "explore", "--reference", missing, "-o", suite)
+    assert code == 2 and "cannot be executed" in err and not suite.exists()
+    # a file that exists but is not executable is the same mistake
+    plain = tmp_path / "tool.py"
+    plain.write_text("print('hello')\n")
+    code, _, err = run(capsys, "explore", "--reference", str(plain), "-o", suite)
+    assert code == 2 and "cannot be executed" in err and not suite.exists()
+
+    case = tmp_path / "case.json"
+    case.write_text('{"args": []}')
+    code, _, err = run(
+        capsys, "minimize", case, "--reference", missing, "--candidate", reference_cmd
+    )
+    assert code == 2 and "cannot be executed" in err
+    code, out, _ = run(
+        capsys,
+        *("explore", "--reference", reference_cmd, "--budget", "5", "-o", suite, *FAST),
+    )
+    assert code == 0
+    code, _, err = run(
+        capsys, "replay", suite, "--candidate", reference_cmd, "--reference", missing
+    )
+    assert code == 2 and "cannot be executed" in err
+
+
+@pytest.mark.parametrize(
+    "option",
+    [
+        ["--budget", "0"],
+        ["--budget", "-3"],
+        ["--time", "0"],
+        ["--timeout", "0"],
+        ["--timeout", "nan"],
+        ["--max-output", "0"],
+        ["--jobs", "0"],
+        ["--clock-wait", "-1"],
+    ],
+)
+def test_limits_must_be_positive(option: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as caught:
+        main(["compare", "--reference", "true", "--candidate", "true", *option])
+    assert caught.value.code == 2
+    assert option[0] in capsys.readouterr().err
+
+
+def test_a_suite_without_inputs_is_not_graded(
+    capsys: pytest.CaptureFixture[str], reference_cmd: str
+) -> None:
+    base = ("compare", "--reference", reference_cmd, "--candidate", reference_cmd)
+    code, out, err = run(capsys, *base, "--only-seeds", "--no-out")
+    assert code == 2
+    assert "result: NOT GRADED, there are no inputs" in out
+    assert "0/0" not in out and "1.000" not in out and "score: none" in out
+    assert "there are no inputs" in err
+    code, out, _ = run(capsys, *base, "--only-seeds", "--no-out", "--format", "json")
+    report = json.loads(out)
+    assert code == 2 and report["graded"] is False and report["agrees"] is False
+    assert report["score"]["classes"] == {
+        "agree": 0,
+        "total": 0,
+        "score": None,
+        "low": None,
+        "high": None,
+    }
+    code, out, _ = run(capsys, *base, "--only-seeds", "--no-out", "--format", "junit")
+    root = ET.fromstring(out)
+    assert code == 2 and root.attrib["errors"] == "1"
+    assert [p.attrib["name"] for p in root.iter("property")] == ["reference", "candidate"]

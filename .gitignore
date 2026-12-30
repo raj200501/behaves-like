@@ -16,5 +16,6 @@ htmlcov/
 *.log
 /out/
 /behaves-like-out/
+/suite.json
 /bench-smoke/
 junit.xml

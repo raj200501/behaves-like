@@ -186,3 +186,37 @@ def test_a_candidate_whose_output_varies_is_reported_as_such(tmp_path: Path) -> 
         assert report.not_reproduced == 1
         assert "did not diverge again" in text and "result: DIVERGES" in text
         assert json.loads(render(report, "json"))["not_reproduced"] == 1
+
+
+COUNTING = """
+import os, sys
+with open(os.path.join(os.environ["COUNT_DIR"], sys.argv[1]), "a") as handle:
+    handle.write("x")
+data = sys.stdin.read()
+wrong = sys.argv[1] == "candidate" and "q" in data
+sys.stdout.write(data.lower() if wrong else data.upper())
+"""
+
+
+def test_reported_run_counts_are_the_runs_that_happened(tmp_path: Path) -> None:
+    counts = tmp_path / "counts"
+    counts.mkdir()
+    program = script(tmp_path, "counting.py", COUNTING)
+    run = RunConfig(timeout=5.0, env=(("COUNT_DIR", str(counts)),))
+    seeds = seeds_in(tmp_path, b"hello\n", b"a q b\n", b"quit now\n")
+    reference, candidate = f"{program} reference", f"{program} candidate"
+    report = api.compare(
+        reference, candidate, seeds=seeds, only_seeds=True, use_help=False, run=run, clock_wait=0
+    )
+    assert not report.agrees and [f.case for f in report.findings] == [Case(stdin=b"q")]
+    assert report.reference_runs == len((counts / "reference").read_text())
+    assert report.candidate_runs == len((counts / "candidate").read_text())
+    assert report.candidate_runs > 3 and report.confirmation_runs == 0
+    shrinking = report.reference_runs - report.suite.reference_runs + report.candidate_runs - 3
+    assert report.minimization_runs == shrinking > 0
+    assert json.loads(render(report, "json"))["runs"] == {
+        "reference": report.reference_runs,
+        "candidate": report.candidate_runs,
+        "confirmation": 0,
+        "minimization": report.minimization_runs,
+    }

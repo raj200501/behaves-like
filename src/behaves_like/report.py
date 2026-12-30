@@ -15,7 +15,13 @@ if TYPE_CHECKING:
     from behaves_like.masking import Mask
 
 FORMATS = ("text", "json", "junit")
-NOT_GRADED = "no input could be scored: the reference disagreed with itself on every input"
+
+
+def not_graded(report: Report) -> str:
+    """Why ``report`` carries no verdict (only meaningful when ``report.graded`` is false)."""
+    if not report.results:
+        return "there are no inputs: nothing was generated and no seed input was given"
+    return "no input could be scored: the reference disagreed with itself on every input"
 
 
 def _clean(text: str) -> str:
@@ -106,16 +112,19 @@ def render_text(report: Report) -> str:
         if len(unscored) > 5:
             lines.append(f"  ... {len(unscored) - 5} more in the JSON report")
     percent = round(score.confidence * 100)
-    lines += [
-        "",
-        "score",
-        f"  classes agreeing: {score.classes.agree}/{score.classes.total} = "
-        f"{score.classes.value:.3f}  ({percent}% bootstrap interval "
-        f"{score.classes.low:.3f}-{score.classes.high:.3f})",
-        f"  inputs agreeing:  {score.cases.agree}/{score.cases.total} = "
-        f"{score.cases.value:.3f}  ({percent}% bootstrap interval "
-        f"{score.cases.low:.3f}-{score.cases.high:.3f})",
-    ]
+    lines.append("")
+    if report.graded:
+        lines += [
+            "score",
+            f"  classes agreeing: {score.classes.agree}/{score.classes.total} = "
+            f"{score.classes.value:.3f}  ({percent}% bootstrap interval "
+            f"{score.classes.low:.3f}-{score.classes.high:.3f})",
+            f"  inputs agreeing:  {score.cases.agree}/{score.cases.total} = "
+            f"{score.cases.value:.3f}  ({percent}% bootstrap interval "
+            f"{score.cases.low:.3f}-{score.cases.high:.3f})",
+        ]
+    else:
+        lines.append("score: none (no input was scored)")
     if score.perfect and score.classes.total:
         bound = zero_failure_bound(score.classes.total, score.confidence)
         lines.append(
@@ -135,7 +144,7 @@ def render_text(report: Report) -> str:
             "",
         ]
     if not report.graded:
-        lines.append(f"result: NOT GRADED, {NOT_GRADED}")
+        lines.append(f"result: NOT GRADED, {not_graded(report)}")
     elif not score.perfect:
         lines.append("result: DIVERGES")
     else:
@@ -166,10 +175,13 @@ def render_junit(report: Report) -> str:
         "  <properties>",
         f'    <property name="reference" value={quoteattr(report.reference)}/>',
         f'    <property name="candidate" value={quoteattr(report.candidate)}/>',
-        f'    <property name="class_score" value="{report.score.classes.value:.6f}"/>',
-        f'    <property name="case_score" value="{report.score.cases.value:.6f}"/>',
-        "  </properties>",
     ]
+    if report.graded:
+        out += [
+            f'    <property name="class_score" value="{report.score.classes.value:.6f}"/>',
+            f'    <property name="case_score" value="{report.score.cases.value:.6f}"/>',
+        ]
+    out.append("  </properties>")
     for cls in report.suite.classes:
         name = quoteattr(f"{cls.id} {cls.fingerprint}")
         problems = by_class.get(cls.id)
@@ -183,7 +195,7 @@ def render_junit(report: Report) -> str:
         out.append("  </testcase>")
     if not report.graded:
         out.append('  <testcase classname="behaves-like" name="verdict">')
-        out.append(f"    <error message={quoteattr(NOT_GRADED)}/>")
+        out.append(f"    <error message={quoteattr(not_graded(report))}/>")
         out.append("  </testcase>")
     out.append("</testsuite>")
     text = _clean("\n".join(out) + "\n")

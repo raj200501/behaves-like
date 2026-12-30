@@ -239,6 +239,14 @@ and the tool says so: the result is `NOT GRADED`, `agrees` is false and the exit
 2. Reporting agreement on zero inputs, which an earlier revision did, would turn a broken
 reference into a perfect score.
 
+**A reference that cannot be started is an error; a candidate that cannot be started
+fails.** A run of a command that does not exist is recorded as status `exit:127` with a
+message from the tool. For a candidate that is a result: it fails every input, which is
+what a grader should say about a program that was not delivered. For the reference it
+would make the tool's own message the expected behavior, and a candidate with the same
+typo would agree with it, so `compare`, `explore`, `minimize` and `replay --reference`
+stop with exit status 2 before anything is run.
+
 **The candidate is run once per input.** Its nondeterminism is not measured; a candidate
 whose output varies where the reference's does not is simply wrong on the runs where it
 differs. Such divergences often fail to reproduce when minimization runs both programs

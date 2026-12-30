@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -16,24 +17,54 @@ from behaves_like import __version__, api
 from behaves_like.comparison import STDERR_MODES
 from behaves_like.exploration import STRATEGIES
 from behaves_like.model import Case, RunConfig
-from behaves_like.report import FORMATS, NOT_GRADED, render
+from behaves_like.report import FORMATS, not_graded, render
 from behaves_like.suite import Suite
 
 EXIT_AGREE, EXIT_DIVERGE, EXIT_ERROR = 0, 1, 2
+
+
+def _positive_int(text: str) -> int:
+    if not text.isascii() or not text.isdigit() or int(text) < 1:
+        raise argparse.ArgumentTypeError(f"must be a whole number of 1 or more, got {text!r}")
+    return int(text)
+
+
+def _number(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        value = math.nan
+    if not math.isfinite(value):
+        raise argparse.ArgumentTypeError(f"must be a number, got {text!r}")
+    return value
+
+
+def _positive(text: str) -> float:
+    value = _number(text)
+    if value <= 0:
+        raise argparse.ArgumentTypeError(f"must be more than 0, got {text!r}")
+    return value
+
+
+def _not_negative(text: str) -> float:
+    value = _number(text)
+    if value < 0:
+        raise argparse.ArgumentTypeError(f"must be 0 or more, got {text!r}")
+    return value
 
 
 def _run_options(parser: argparse.ArgumentParser) -> None:
     group = parser.add_argument_group("run limits")
     group.add_argument(
         "--timeout",
-        type=float,
+        type=_positive,
         default=5.0,
         metavar="SECONDS",
         help="wall-clock limit per run (default: 5)",
     )
     group.add_argument(
         "--max-output",
-        type=int,
+        type=_positive_int,
         default=1 << 20,
         metavar="BYTES",
         help="bytes kept per output stream; a run exceeding it is stopped (default: 1048576)",
@@ -52,14 +83,14 @@ def _generation_options(parser: argparse.ArgumentParser) -> None:
     limit = group.add_mutually_exclusive_group()
     limit.add_argument(
         "--budget",
-        type=int,
+        type=_positive_int,
         default=None,
         metavar="N",
         help="number of distinct inputs to run (default: 200)",
     )
     limit.add_argument(
         "--time",
-        type=float,
+        type=_positive,
         default=None,
         metavar="SECONDS",
         help="generate inputs for this long instead of a fixed number",
@@ -87,7 +118,7 @@ def _generation_options(parser: argparse.ArgumentParser) -> None:
     )
     group.add_argument(
         "--clock-wait",
-        type=float,
+        type=_not_negative,
         default=1.1,
         metavar="SECONDS",
         help="when reference output contains a date or time, wait this long before the "
@@ -107,7 +138,11 @@ def _grading_options(parser: argparse.ArgumentParser) -> None:
         "--no-mask", action="store_true", help="compare raw output without the learned masks"
     )
     group.add_argument(
-        "--jobs", type=int, default=1, metavar="N", help="candidate runs in parallel (default: 1)"
+        "--jobs",
+        type=_positive_int,
+        default=1,
+        metavar="N",
+        help="candidate runs in parallel (default: 1)",
     )
     group.add_argument(
         "--format",
@@ -194,16 +229,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="restrict to this fixture program (repeatable)",
     )
     bench.add_argument(
-        "--budget", type=int, default=400, metavar="N", help="largest input budget (default: 400)"
+        "--budget",
+        type=_positive_int,
+        default=400,
+        metavar="N",
+        help="largest input budget (default: 400)",
     )
     bench.add_argument(
         "--runs",
-        type=int,
+        type=_positive_int,
         default=3,
         metavar="K",
         help="independent runs (seeds) per strategy (default: 3)",
     )
-    bench.add_argument("--jobs", type=int, default=3, metavar="N")
+    bench.add_argument("--jobs", type=_positive_int, default=3, metavar="N")
     bench.add_argument(
         "--smoke", action="store_true", help="small fast run: budget 60, one seed, no minimization"
     )
@@ -222,7 +261,10 @@ def _budget(args: argparse.Namespace) -> int:
 
 
 def _load_case(path: Path) -> Case:
-    data = json.loads(path.read_text())
+    try:
+        data = json.loads(path.read_text())
+    except ValueError as exc:
+        raise ValueError(f"{path}: not valid JSON ({exc})") from None
     if isinstance(data, dict):
         for key in ("reproducer", "input"):
             if isinstance(data.get(key), dict):
@@ -236,12 +278,14 @@ def _load_case(path: Path) -> Case:
 def _verdict(report: api.Report) -> int:
     """Exit status for a report: 0 agrees, 1 diverges, 2 when nothing could be graded."""
     if not report.graded:
-        print(f"behaves-like: {NOT_GRADED}", file=sys.stderr)
+        print(f"behaves-like: {not_graded(report)}", file=sys.stderr)
         return EXIT_ERROR
     return EXIT_AGREE if report.agrees else EXIT_DIVERGE
 
 
 def _cmd_compare(args: argparse.Namespace) -> int:
+    if not args.no_out and args.out.exists() and not args.out.is_dir():
+        raise ValueError(f"{args.out}: output directory expected, but this is a file")
     report = api.compare(
         args.reference,
         args.candidate,

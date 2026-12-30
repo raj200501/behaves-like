@@ -29,7 +29,7 @@ from behaves_like.masking import (
 )
 from behaves_like.minimization import MinimizeResult, minimize_case
 from behaves_like.model import Case, Observation, RunConfig
-from behaves_like.runner import canonical_root, resolve_command, run_case
+from behaves_like.runner import canonical_root, reference_command, resolve_command, run_case
 from behaves_like.score import Score, saturation, score_outcomes
 from behaves_like.suite import BehaviorClass, CaseResult, Suite, SuiteCase, run_suite
 
@@ -84,8 +84,11 @@ class Report:
     stderr: str = "exact"
     masking: bool = True
     elapsed: float = 0.0
-    candidate_runs: int = 0
-    reference_runs: int = 0  # exploration runs plus the runs spent on minimization
+    candidate_runs: int = 0  # one per input, plus those spent on minimization
+    reference_runs: int = 0  # exploration, confirmation and minimization
+    confirmation_runs: int = 0  # reference runs made to confirm value-only divergences
+    minimization_runs: int = 0  # reference and candidate runs spent on shrinking
+    minimization_seconds: float = 0.0
     not_reproduced: int = 0  # diverging inputs that agreed when both programs were run again
 
     @property
@@ -175,7 +178,12 @@ class Report:
             "findings": [f.to_json() for f in self.findings],
             "not_reproduced": self.not_reproduced,
             "notes": list(self.suite.notes),
-            "runs": {"reference": self.reference_runs, "candidate": self.candidate_runs},
+            "runs": {
+                "reference": self.reference_runs,
+                "candidate": self.candidate_runs,
+                "confirmation": self.confirmation_runs,
+                "minimization": self.minimization_runs,
+            },
             "elapsed_seconds": round(self.elapsed, 3),
         }
 
@@ -196,6 +204,7 @@ def explore(
 ) -> Suite:
     """Learn grammar, behavior classes and masks from the reference alone; return a suite."""
     run = run or RunConfig()
+    reference_command(reference)  # fail before anything is run if it cannot be started
     grammar = build_grammar(reference, spec, seeds, run, use_help=use_help)
     config = ExploreConfig(
         budget=budget,
@@ -209,6 +218,14 @@ def explore(
     return explore_reference(reference, grammar, config)
 
 
+@dataclass
+class _Runs:
+    """Program runs made while reproducing and shrinking divergences."""
+
+    reference: int = 0
+    candidate: int = 0
+
+
 def _divergence_test(
     ref_argv: list[str],
     cand_argv: list[str],
@@ -217,16 +234,20 @@ def _divergence_test(
     run: RunConfig,
     stderr: str,
     masking: bool,
+    runs: _Runs,
 ) -> Callable[[Case], bool]:
     """Predicate for minimization: the candidate still diverges with the same signature."""
 
     def still_fails(case: Case) -> bool:
         first = run_case(ref_argv, case, run, label="a")
         actual = run_case(cand_argv, case, run, label="cand")
+        runs.reference += 1
+        runs.candidate += 1
         found = compare_observations(first, actual, shared, stderr=stderr, masking=masking)
         if found is None or found.signature != signature:
             return False
         second = run_case(ref_argv, case, run, label="bb")
+        runs.reference += 1
         learned, unexplained = learn_masks([first, second])
         if unexplained:
             return False
@@ -246,12 +267,15 @@ def _reproduce(
     stderr: str,
     masking: bool,
     clock_wait: float,
+    runs: _Runs,
 ) -> tuple[Observation, Observation, Divergence | None, list[Mask]]:
     """Final reference and candidate observations for a reproducer, with its masks."""
     replicates = measure(ref_argv, case, run, clock_wait=clock_wait)
     learned, _ = learn_masks(replicates)
     masks = [*shared, *scratch_path_masks(replicates[0]), *learned]
     actual = run_case(cand_argv, case, run, label="cand")
+    runs.reference += len(replicates)
+    runs.candidate += 1
     found = compare_observations(replicates[0], actual, masks, stderr=stderr, masking=masking)
     return canonical_root(replicates[0]), actual, found, masks
 
@@ -362,13 +386,12 @@ def grade(
     never changed; the report carries a copy with whatever was learned.
     """
     started = time.monotonic()
+    reference_argv = reference_command(reference) if reference else None
     suite = _private_copy(suite)
     results = run_suite(suite, candidate, stderr=stderr, masking=masking, jobs=jobs)
     confirmation_runs = 0
-    if reference and masking:
-        results, confirmation_runs = _confirm(
-            suite, results, list(resolve_command(reference)), stderr
-        )
+    if reference_argv and masking:
+        results, confirmation_runs = _confirm(suite, results, reference_argv, stderr)
     scored = [r for r in results if not r.case.flaky]
     score = score_outcomes((r.case.class_id, r.agrees) for r in scored)
     report = Report(
@@ -381,6 +404,7 @@ def grade(
         masking=masking,
         candidate_runs=len(results),
         reference_runs=suite.reference_runs + confirmation_runs,
+        confirmation_runs=confirmation_runs,
     )
     groups: dict[str, list[CaseResult]] = {}
     for result in scored:
@@ -389,8 +413,10 @@ def grade(
     run = suite.run_config()
     clock_wait = float(suite.config.get("clock_wait", 0.0))
     cand_argv = list(resolve_command(candidate))
-    ref_argv = list(resolve_command(reference)) if reference and minimize else None
+    ref_argv = reference_argv if minimize else None
     findings: dict[tuple[str, str], Finding] = {}
+    spent = _Runs()
+    shrinking = time.monotonic()
     for signature, group in sorted(groups.items()):
         group.sort(key=lambda r: (r.case.case.size(), r.case.id))
         class_ids = tuple(sorted({r.case.class_id for r in group}))
@@ -414,17 +440,24 @@ def grade(
                 )
             else:
                 test = _divergence_test(
-                    ref_argv, cand_argv, signature, shared, run, stderr, masking
+                    ref_argv, cand_argv, signature, shared, run, stderr, masking, spent
                 )
                 if not test(result.case.case):
                     report.not_reproduced += 1  # agreed on a fresh pair of runs: no finding
                     continue
                 shrunk: MinimizeResult = minimize_case(result.case.case, test, max_tests=max_tests)
-                expected, actual, found, masks = _reproduce(
-                    ref_argv, cand_argv, shrunk.case, shared, run, stderr, masking, clock_wait
+                reproduced = _reproduce(
+                    ref_argv,
+                    cand_argv,
+                    shrunk.case,
+                    shared,
+                    run,
+                    stderr,
+                    masking,
+                    clock_wait,
+                    spent,
                 )
-                report.candidate_runs += shrunk.tests + 2
-                report.reference_runs += 2 * shrunk.tests + 4
+                expected, actual, found, masks = reproduced
                 if found is None:
                     report.not_reproduced += 1
                     continue
@@ -447,6 +480,10 @@ def grade(
     report.findings = sorted(
         findings.values(), key=lambda f: (-f.inputs_with_signature, f.signature, f.size)
     )
+    report.candidate_runs += spent.candidate
+    report.reference_runs += spent.reference
+    report.minimization_runs = spent.candidate + spent.reference
+    report.minimization_seconds = time.monotonic() - shrinking if ref_argv else 0.0
     report.elapsed = time.monotonic() - started
     return report
 
@@ -524,20 +561,23 @@ def minimize(
 ) -> Finding | None:
     """Shrink one failing input.  Returns ``None`` when the candidate agrees on ``case``."""
     run = run or RunConfig()
-    ref_argv, cand_argv = list(resolve_command(reference)), list(resolve_command(candidate))
-    _, _, found, masks = _reproduce(ref_argv, cand_argv, case, [], run, stderr, True, clock_wait)
+    ref_argv, cand_argv = reference_command(reference), list(resolve_command(candidate))
+    spent = _Runs()
+    _, _, found, masks = _reproduce(
+        ref_argv, cand_argv, case, [], run, stderr, True, clock_wait, spent
+    )
     if found is None:
         return None
     shared = [m for m in masks if m.shared]
-    test = _divergence_test(ref_argv, cand_argv, found.signature, shared, run, stderr, True)
+    test = _divergence_test(ref_argv, cand_argv, found.signature, shared, run, stderr, True, spent)
     shrunk = minimize_case(case, test, max_tests=max_tests)
     expected, actual, final, masks = _reproduce(
-        ref_argv, cand_argv, shrunk.case, shared, run, stderr, True, clock_wait
+        ref_argv, cand_argv, shrunk.case, shared, run, stderr, True, clock_wait, spent
     )
     if final is None:  # the shrunk input stopped reproducing: fall back to the original
         shrunk = MinimizeResult(case, case.size(), case.size(), shrunk.tests, False)
         expected, actual, final, masks = _reproduce(
-            ref_argv, cand_argv, case, shared, run, stderr, True, clock_wait
+            ref_argv, cand_argv, case, shared, run, stderr, True, clock_wait, spent
         )
         if final is None:
             return None

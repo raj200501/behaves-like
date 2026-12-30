@@ -1,12 +1,13 @@
 # JSON formats
 
-behaves-like writes two JSON documents: the report (`--format json`, `report.json`) and the
-suite (`behaves-like explore`, `suite.json`, `regression.suite.json`). Both carry a `schema`
-string. The number at its end is the format version; it changes only when a consumer of the
-previous version would misread the new one. Adding a key is not a version change, so
-consumers must ignore keys they do not know.
+behaves-like writes three JSON documents: the report (`--format json`, `report.json`), the
+suite (`behaves-like explore`, `suite.json`, `regression.suite.json`) and the benchmark
+results (`behaves-like bench`, `results.json`). Each carries a `schema` string. The number
+at its end is the format version; it changes only when a consumer of the previous version
+would misread the new one. Adding a key is not a version change, so consumers must ignore
+keys they do not know.
 
-Current versions: `behaves-like/report/1`, `behaves-like/suite/1`.
+Current versions: `behaves-like/report/1`, `behaves-like/suite/1`, `behaves-like/bench/1`.
 
 ## Common objects
 
@@ -72,7 +73,7 @@ of that stream are compared as a multiset.
 | `tool_version` | string | version of behaves-like that wrote the report |
 | `reference`, `candidate` | string | the two commands |
 | `agrees` | boolean | true when the candidate agreed on every behavior class; the process exit status is 0 exactly then |
-| `graded` | boolean | false when no input could be scored (the reference disagreed with itself on every input). There is no verdict then: `agrees` is false and the exit status is 2 |
+| `graded` | boolean | false when no input could be scored: there were no inputs, or the reference disagreed with itself on every one. There is no verdict then: `agrees` is false and the exit status is 2 |
 | `config` | object | `seed`, `budget`, `strategy`, `clock_wait`, `run` (limits and extra environment), `stderr` (comparison mode), `masking` |
 | `score` | object | see below |
 | `strength` | object | how much the suite exercised: `inputs`, `scored_inputs`, `classes`, and `saturation` = `{"window": 100, "new_classes": [...]}`, the number of classes first reached in each successive window of 100 inputs |
@@ -82,7 +83,7 @@ of that stream are compared as a multiset.
 | `findings` | list | distinct divergences, most frequent signature first (below) |
 | `not_reproduced` | integer | diverging inputs for which no finding is listed because the candidate agreed when both programs were run again during minimization; they still count against the score. A number above zero suggests that the candidate's own output varies between runs |
 | `notes` | list of strings | remarks about the exploration (clock perturbation, repeated runs, early stop) |
-| `runs` | object | number of program runs: `reference`, `candidate` |
+| `runs` | object | number of program runs: `reference` and `candidate` in total; of these, `confirmation` (reference runs made during grading to confirm value-only divergences) and `minimization` (reference and candidate runs spent on shrinking) |
 | `elapsed_seconds` | number | wall-clock time of the whole operation |
 
 ### `score`
@@ -100,7 +101,8 @@ the reference on every input of the class. `cases` is the share of inputs. `low`
 are the bounds of the percentile bootstrap interval at `confidence`. When the score is
 perfect the bootstrap interval has width zero, so a `zero_failure_bound` object is added:
 the largest disagreement rate (for classes and for cases) that would still produce no
-failure in a sample of this size with probability `1 - confidence`.
+failure in a sample of this size with probability `1 - confidence`. When no input was
+scored, `total` is 0 and `score`, `low` and `high` are null.
 
 ### Finding
 
@@ -155,14 +157,49 @@ generator.
 ### Fingerprint
 
 A fingerprint names a behavior class. It has four parts separated by ` | `: the status, the
-first line of stderr with numbers and quoted text abstracted, the shape of stdout (line
-count bucket and its relation to the number of input records, final newline, field count,
-character classes), and the kinds of file changes. Two inputs are in the same class when
-the reference's observable behavior on them has the same fingerprint.
+first line of stderr with every value replaced by a letter for its kind (`0` number, `Q`
+quoted text, `T` timestamp, `P` path, `X` address-like token, `#` word with digits, `@`
+word that occurs in the input), the shape of stdout (line count bucket and its relation to
+the number of input records, final newline, field count, character classes), and the kinds
+of file changes. Two inputs are in the same class when the reference's observable behavior
+on them has the same fingerprint. A fingerprint is printable text; a character that is not
+printable appears as `?`.
 
 ## JUnit output
 
 `--format junit` writes one `<testcase>` per behavior class, named by class id and
 fingerprint, inside one `<testsuite name="behaves-like">`. A class with at least one
 diverging input has a `<failure>` element listing up to five of its inputs. The properties
-`reference`, `candidate`, `class_score` and `case_score` are attached to the suite.
+`reference`, `candidate`, `class_score` and `case_score` are attached to the suite. When no
+input could be scored, one more test case named `verdict` carries an `<error>` element.
+
+## Benchmark results: `behaves-like/bench/1`
+
+`behaves-like bench` writes `results.json` (`smoke.json` with `--smoke`) and the tables
+rendered from it as `results.md`.
+
+| key | type | meaning |
+|---|---|---|
+| `schema` | string | `behaves-like/bench/1` |
+| `config` | object | `budget`, `runs`, `jobs`, `smoke`, and `budgets`, the grid of budgets at which detection is reported |
+| `environment` | object | `date`, `platform`, `cpus`, `cpu_model`, `memory_gib`, `python`, `version` |
+| `summary` | object | the aggregated figures behind the tables: `detection`, `detection_by_subtlety`, `detection_by_category`, `detection_per_run`, `classes`, `saturation`, `variants`, `programs`, `false_alarms`, `interval_width`, `reproducers`, `time` |
+| `programs` | list | one entry per fixture program (below) |
+| `elapsed_seconds` | number | wall-clock time of the whole benchmark |
+
+A program entry has `name`, `candidates` (`divergent` and `equivalent` counts),
+`nondeterminism` (what the fixture's manifest declares), `grammar` (notes on what was
+understood of the interface), `runs`, `reproducers` and `minimization` (`seconds`, `runs`).
+
+A run is one suite and the grading of every candidate against it: `strategy`, `seed`,
+`inputs`, `flaky_inputs`, `classes` (classes exercised by the first `b` inputs, per budget
+`b`), `saturation`, `masks` (kinds learned), `reference_runs`, `confirmation_runs`,
+`explore_seconds`, `replay_seconds` and `candidates`. A candidate record has `id`, `truth`
+(`divergent` or `equivalent`), `category`, `subtlety`, `first_failure` (1-based position of
+the first diverging input, or null), `failing_inputs` (as `compare` grades),
+`failing_inputs_unconfirmed` (learned masks only, no confirmation runs),
+`failing_inputs_unmasked` (raw comparison), `confirmation_runs`, and `budgets`: per budget
+the class score, the input score and the widths of their intervals.
+
+A reproducer record has `candidate`, `signature`, `original_size`, `size`, `tests`,
+`one_minimal` and the `reproducer` input.
