@@ -1,0 +1,168 @@
+"""Render a :class:`behaves_like.api.Report` as text, JSON or JUnit XML."""
+
+from __future__ import annotations
+
+import json
+from typing import TYPE_CHECKING
+from xml.sax.saxutils import escape, quoteattr
+
+from behaves_like import __version__
+from behaves_like.model import Observation, show
+from behaves_like.score import zero_failure_bound
+
+if TYPE_CHECKING:
+    from behaves_like.api import Finding, Report
+    from behaves_like.masking import Mask
+
+FORMATS = ("text", "json", "junit")
+
+
+def _observation_line(obs: Observation) -> str:
+    parts = [obs.status]
+    if obs.stdout:
+        parts.append(f'stdout="{show(obs.stdout, 160)}"')
+    if obs.stderr:
+        parts.append(f'stderr="{show(obs.stderr, 160)}"')
+    for change in obs.files:
+        content = ""
+        if change.state is not None and change.state.kind == "file":
+            content = f'="{show(change.state.content, 80)}"'
+        parts.append(f"{change.change} {change.path}{content}")
+    return " ".join(parts)
+
+
+def _finding_lines(index: int, finding: Finding) -> list[str]:
+    classes = " ".join(finding.class_ids)
+    minimal = "one-minimal" if finding.one_minimal else "not minimized"
+    lines = [
+        f"[{index}] {finding.signature}",
+        f"    seen on {finding.inputs_with_signature} input(s)"
+        + (f" in class(es) {classes}" if classes else ""),
+        f"    reproducer ({finding.size} units, from {finding.original_size}, {minimal}): "
+        + finding.case.describe(),
+    ]
+    lines += [f"    {d.aspect} [{d.kind}] {d.detail}" for d in finding.divergence.differences]
+    lines.append("    expected: " + _observation_line(finding.expected))
+    lines.append("    actual:   " + _observation_line(finding.actual))
+    return lines
+
+
+def _mask_lines(masks: list[tuple[str, Mask]], limit: int = 12) -> list[str]:
+    """The mask report: one entry per distinct mask with the classes or inputs it applies to."""
+    groups: dict[tuple[str, str, str, int | None], list[tuple[str, Mask]]] = {}
+    for scope, mask in masks:
+        groups.setdefault((mask.kind, mask.stream, mask.shape, mask.line), []).append((scope, mask))
+    lines = [
+        f"masks learned from reference runs: {len(groups)} "
+        "(<type> is masked; {type} is any value of that type, compared as is)"
+    ]
+    for members in list(groups.values())[:limit]:
+        scopes = [scope for scope, _ in members]
+        more = f" and {len(scopes) - 6} more" if len(scopes) > 6 else ""
+        lines.append(f"  {members[0][1].describe()}")
+        lines.append(f"    applies to {len(scopes)}: {' '.join(scopes[:6])}{more}")
+    if len(groups) > limit:
+        lines.append(f"  ... {len(groups) - limit} more in the JSON report")
+    return lines
+
+
+def render_text(report: Report) -> str:
+    suite, score = report.suite, report.score
+    flaky = len(report.results) - len(report.scored)
+    lines = [
+        f"behaves-like {__version__}",
+        f"reference: {report.reference}",
+        f"candidate: {report.candidate}",
+        "",
+        f"inputs: {len(report.results)} ({len(report.scored)} scored, {flaky} flaky)   "
+        f"behavior classes: {len(suite.classes)}   "
+        f"runs: {report.reference_runs} reference, {report.candidate_runs} candidate",
+        "new classes per 100 inputs: " + ", ".join(str(n) for n in report.saturation()),
+    ]
+    masks = suite.all_masks() if report.masking else []
+    if not report.masking:
+        lines.append("masks: disabled (raw comparison)")
+    elif masks:
+        lines += _mask_lines(masks)
+    else:
+        lines.append("masks learned from reference runs: none (reference output was stable)")
+    lines += [f"note: {note}" for note in suite.notes]
+    percent = round(score.confidence * 100)
+    lines += [
+        "",
+        "score",
+        f"  classes agreeing: {score.classes.agree}/{score.classes.total} = "
+        f"{score.classes.value:.3f}  ({percent}% bootstrap interval "
+        f"{score.classes.low:.3f}-{score.classes.high:.3f})",
+        f"  inputs agreeing:  {score.cases.agree}/{score.cases.total} = "
+        f"{score.cases.value:.3f}  ({percent}% bootstrap interval "
+        f"{score.cases.low:.3f}-{score.cases.high:.3f})",
+    ]
+    if score.perfect and score.classes.total:
+        bound = zero_failure_bound(score.classes.total, score.confidence)
+        lines.append(
+            f"  no disagreement seen; with {score.classes.total} classes that is compatible "
+            f"with up to {bound:.1%} of classes disagreeing ({percent}% bound)"
+        )
+    lines.append("")
+    if report.findings:
+        lines.append(f"divergences: {len(report.findings)} distinct")
+        for index, finding in enumerate(report.findings, start=1):
+            lines += _finding_lines(index, finding)
+        lines.append("")
+        lines.append("result: DIVERGES")
+    elif not score.perfect:
+        lines.append("result: DIVERGES (divergences did not reproduce on re-run; see JSON report)")
+    else:
+        lines.append("result: AGREES on every behavior class exercised")
+    return "\n".join(lines) + "\n"
+
+
+def render_json(report: Report) -> str:
+    return json.dumps(report.to_json(), indent=1, sort_keys=True) + "\n"
+
+
+def render_junit(report: Report) -> str:
+    """One test case per behavior class; a class fails when any of its inputs diverges."""
+    by_class: dict[str, list[str]] = {}
+    for result in report.scored:
+        if result.divergence is not None:
+            by_class.setdefault(result.case.class_id, []).append(
+                f"{result.case.id}: {result.divergence.signature}\n"
+                f"  input: {result.case.case.describe()}\n"
+                f"  {result.divergence.describe()}"
+            )
+    failures = len(by_class)
+    out = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        f'<testsuite name="behaves-like" tests="{len(report.suite.classes)}" '
+        f'failures="{failures}" errors="0" time="{report.elapsed:.3f}">',
+        "  <properties>",
+        f'    <property name="reference" value={quoteattr(report.reference)}/>',
+        f'    <property name="candidate" value={quoteattr(report.candidate)}/>',
+        f'    <property name="class_score" value="{report.score.classes.value:.6f}"/>',
+        f'    <property name="case_score" value="{report.score.cases.value:.6f}"/>',
+        "  </properties>",
+    ]
+    for cls in report.suite.classes:
+        name = quoteattr(f"{cls.id} {cls.fingerprint}")
+        problems = by_class.get(cls.id)
+        if not problems:
+            out.append(f'  <testcase classname="behaves-like" name={name}/>')
+            continue
+        message = quoteattr(f"{len(problems)} input(s) diverge")
+        body = escape("\n".join(problems[:5]))
+        out.append(f'  <testcase classname="behaves-like" name={name}>')
+        out.append(f"    <failure message={message}>{body}</failure>")
+        out.append("  </testcase>")
+    out.append("</testsuite>")
+    text = "\n".join(out) + "\n"
+    return "".join(ch if ch in "\n\t" or ord(ch) >= 0x20 else "?" for ch in text)
+
+
+def render(report: Report, fmt: str) -> str:
+    if fmt == "json":
+        return render_json(report)
+    if fmt == "junit":
+        return render_junit(report)
+    return render_text(report)

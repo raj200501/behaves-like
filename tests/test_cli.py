@@ -1,0 +1,223 @@
+"""End-to-end tests of the command line: exit status, report formats, saved suites."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import pytest
+
+from behaves_like import __version__
+from behaves_like.cli import main
+
+FAST = ["--clock-wait", "0", "--timeout", "3"]
+
+
+def run(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str, str]:
+    code = main([str(arg) for arg in argv])
+    captured = capsys.readouterr()
+    return code, captured.out, captured.err
+
+
+def test_version_and_module_entry_point() -> None:
+    result = subprocess.run(
+        [sys.executable, "-m", "behaves_like", "--version"], capture_output=True, text=True
+    )
+    assert result.returncode == 0 and result.stdout.strip() == f"behaves-like {__version__}"
+
+
+def test_compare_equivalent_exits_zero(
+    capsys: pytest.CaptureFixture[str], reference_cmd: str, equivalent_cmd: str, tmp_path: Path
+) -> None:
+    code, out, err = run(
+        capsys,
+        *("compare", "--reference", reference_cmd, "--candidate", equivalent_cmd),
+        *("--budget", "30", "--out", tmp_path / "out", *FAST),
+    )
+    assert code == 0
+    assert "result: AGREES on every behavior class exercised" in out
+    assert "no disagreement seen" in out and "95% bound" in out
+    assert "masks learned from reference runs: none" in out
+    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == [
+        "report.json",
+        "report.txt",
+        "suite.json",
+    ]
+    assert "wrote suite.json, report.txt, report.json" in err
+
+
+def test_compare_divergent_exits_one_and_minimizes(
+    capsys: pytest.CaptureFixture[str],
+    reference_cmd: str,
+    divergent_cmd: str,
+    seeds_dir: Path,
+    tmp_path: Path,
+) -> None:
+    out_dir = tmp_path / "out"
+    code, out, _ = run(
+        capsys,
+        *("compare", "--reference", reference_cmd, "--candidate", divergent_cmd),
+        *("--seeds", seeds_dir, "--budget", "80", "--out", out_dir, *FAST),
+    )
+    assert code == 1
+    assert "result: DIVERGES" in out and "[1] stdout:content" in out
+    report = json.loads((out_dir / "report.json").read_text())
+    assert report["schema"] == "behaves-like/report/1" and report["agrees"] is False
+    assert report["score"]["classes"]["agree"] < report["score"]["classes"]["total"]
+    reproducer = report["findings"][0]["reproducer"]
+    # one-minimal: both flags and two lines of input (two characters, on stdin or in the
+    # one file operand) are needed to show the difference, and nothing else is left
+    assert {"-n", "-r"} <= set(reproducer["args"]) and len(reproducer["args"]) <= 3
+    content = reproducer.get("stdin", "") + "".join(reproducer.get("files", {}).values())
+    assert len(content) == 2 and "\n" in content, reproducer
+    assert report["findings"][0]["one_minimal"] is True
+
+    # the regression suite replays without the generator and without the reference
+    regression = out_dir / "regression.suite.json"
+    code, out, _ = run(capsys, "replay", regression, "--candidate", divergent_cmd)
+    assert code == 1 and "result: DIVERGES" in out
+    code, out, _ = run(capsys, "replay", regression, "--candidate", reference_cmd)
+    assert code == 0 and "result: AGREES" in out
+
+
+def test_json_and_junit_formats(
+    capsys: pytest.CaptureFixture[str], reference_cmd: str, divergent_cmd: str, seeds_dir: Path
+) -> None:
+    base = ("compare", "--reference", reference_cmd, "--candidate", divergent_cmd)
+    options = ("--seeds", seeds_dir, "--budget", "60", "--no-out", *FAST)
+    code, out, _ = run(capsys, *base, *options, "--format", "json")
+    report = json.loads(out)
+    assert code == 1
+    assert set(report) >= {
+        *("schema", "tool_version", "reference", "candidate", "agrees", "config", "score"),
+        *("strength", "classes", "masks", "flaky", "findings", "notes", "runs"),
+    }
+    assert report["strength"]["inputs"] == 60
+    assert sum(report["strength"]["saturation"]["new_classes"]) == report["strength"]["classes"]
+    for proportion in (report["score"]["classes"], report["score"]["cases"]):
+        assert 0 <= proportion["low"] <= proportion["score"] <= proportion["high"] <= 1
+
+    code, out, _ = run(capsys, *base, *options, "--format", "junit")
+    root = ET.fromstring(out)
+    assert code == 1 and root.tag == "testsuite"
+    assert int(root.attrib["tests"]) == len(root.findall("testcase")) == len(report["classes"])
+    failed = [case for case in root.findall("testcase") if case.find("failure") is not None]
+    assert int(root.attrib["failures"]) == len(failed) > 0
+    assert len(failed) == report["score"]["classes"]["total"] - report["score"]["classes"]["agree"]
+
+
+def test_explore_then_replay(
+    capsys: pytest.CaptureFixture[str],
+    reference_cmd: str,
+    equivalent_cmd: str,
+    divergent_cmd: str,
+    seeds_dir: Path,
+    tmp_path: Path,
+) -> None:
+    suite = tmp_path / "suite.json"
+    code, out, _ = run(
+        capsys,
+        *("explore", "--reference", reference_cmd, "--seeds", seeds_dir),
+        *("--budget", "60", "-o", suite, *FAST),
+    )
+    assert code == 0 and "inputs: 60 (0 flaky)" in out and f"wrote {suite}" in out
+    assert "grammar: help: 3 flag(s), 1 positional(s)" in out
+    saved = json.loads(suite.read_text())
+    assert saved["schema"] == "behaves-like/suite/1" and len(saved["cases"]) == 60
+
+    code, out, _ = run(capsys, "replay", suite, "--candidate", equivalent_cmd, "--jobs", "3")
+    assert code == 0 and "result: AGREES" in out
+    code, out, _ = run(capsys, "replay", suite, "--candidate", divergent_cmd)
+    assert code == 1 and "not minimized" in out  # no reference given: inputs reported as found
+    code, out, _ = run(
+        capsys, "replay", suite, "--candidate", divergent_cmd, "--reference", reference_cmd
+    )
+    assert code == 1 and "one-minimal" in out
+
+
+def test_minimize_command(
+    capsys: pytest.CaptureFixture[str], reference_cmd: str, divergent_cmd: str, tmp_path: Path
+) -> None:
+    case = tmp_path / "case.json"
+    case.write_text(json.dumps({"args": ["-r", "--sep", ":", "-n"], "stdin": "one\ntwo\nthree\n"}))
+    shrunk = tmp_path / "min.json"
+    code, out, _ = run(
+        capsys,
+        *("minimize", case, "--reference", reference_cmd, "--candidate", divergent_cmd),
+        *("-o", shrunk, "--timeout", "3"),
+    )
+    assert code == 1 and "stdout:content" in out
+    minimal = json.loads(shrunk.read_text())
+    assert sorted(minimal["args"]) == ["-n", "-r"]
+    assert len(minimal["stdin"]) == 2 and "\n" in minimal["stdin"]
+    code, out, _ = run(
+        capsys, "minimize", case, "--reference", reference_cmd, "--candidate", reference_cmd
+    )
+    assert code == 0 and "agrees" in out
+
+
+def test_stderr_modes(
+    capsys: pytest.CaptureFixture[str], reference_cmd: str, tmp_path: Path, seeds_dir: Path
+) -> None:
+    source = Path(reference_cmd.split()[-1]).read_text()
+    reworded = tmp_path / "reworded.py"
+    reworded.write_text(source.replace("shout: unknown option", "shout: bad option"))
+    base = (
+        *("compare", "--reference", reference_cmd, "--candidate", f"{sys.executable} {reworded}"),
+        *("--seeds", seeds_dir, "--budget", "80", "--no-out", *FAST),
+    )
+    code, out, _ = run(capsys, *base)
+    assert code == 1 and "stderr:content" in out
+    code, _, _ = run(capsys, *base, "--stderr", "presence")
+    assert code == 0
+    code, _, _ = run(capsys, *base, "--stderr", "ignore")
+    assert code == 0
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["compare", "--reference", "true"],
+        ["compare", "--reference", "true", "--candidate", "true", "--budget", "5", "--time", "1"],
+        ["replay"],
+        ["frobnicate"],
+        [],
+    ],
+)
+def test_usage_errors_exit_two(argv: list[str]) -> None:
+    with pytest.raises(SystemExit) as caught:
+        main(argv)
+    assert caught.value.code == 2
+
+
+def test_bad_files_exit_two(
+    capsys: pytest.CaptureFixture[str], reference_cmd: str, tmp_path: Path
+) -> None:
+    bad_spec = tmp_path / "spec.toml"
+    bad_spec.write_text("version = 99\n")
+    code, _, err = run(
+        capsys,
+        *("compare", "--reference", reference_cmd, "--candidate", reference_cmd),
+        *("--spec", bad_spec, "--no-out"),
+    )
+    assert code == 2 and "version must be 1" in err
+    code, _, err = run(capsys, "replay", tmp_path / "missing.json", "--candidate", reference_cmd)
+    assert code == 2 and "missing.json" in err
+    not_a_suite = tmp_path / "other.json"
+    not_a_suite.write_text('{"schema": "something/else"}')
+    code, _, err = run(capsys, "replay", not_a_suite, "--candidate", reference_cmd)
+    assert code == 2 and "schema" in err
+
+
+def test_candidate_that_cannot_be_run_is_a_divergence_not_a_crash(
+    capsys: pytest.CaptureFixture[str], reference_cmd: str
+) -> None:
+    code, out, _ = run(
+        capsys,
+        *("compare", "--reference", reference_cmd, "--candidate", "no-such-program-xyz"),
+        *("--budget", "10", "--no-out", "--no-minimize", *FAST),
+    )
+    assert code == 1 and "exit:127" in out
