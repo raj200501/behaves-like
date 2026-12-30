@@ -86,6 +86,40 @@ def test_code_blocks_fit_the_width_at_which_the_repository_page_cuts_them_off() 
     assert not too_wide
 
 
+def _anchors(text: str) -> set[str]:
+    """The anchors GitHub gives the headings of a Markdown document."""
+    found = set()
+    for heading in re.findall(
+        r"^#+\s+(.*)$", re.sub(r"```.*?```", "", text, flags=re.DOTALL), re.M
+    ):
+        title = re.sub(r"[`*_]", "", heading).strip().lower()
+        found.add(re.sub(r"[^\w\- ]", "", title).replace(" ", "-"))
+    return found
+
+
+def test_relative_links_and_anchors_in_the_markdown_files_resolve() -> None:
+    documents = [ROOT / "README.md", ROOT / "CONTRIBUTING.md", ROOT / "CHANGELOG.md"]
+    documents += sorted((ROOT / "docs").glob("*.md")) + sorted((ROOT / "examples").glob("*.md"))
+    documents += sorted((ROOT / "bench").rglob("*.md"))
+    broken = []
+    for document in documents:
+        prose = re.sub(r"```.*?```", "", document.read_text(), flags=re.DOTALL)
+        for target in re.findall(r"\]\(([^)\s]+)\)", prose):
+            if target.startswith(("http://", "https://", "mailto:")):
+                continue
+            path, _, anchor = target.partition("#")
+            destination = document if not path else document.parent / path
+            if not destination.exists():
+                broken.append(f"{document.relative_to(ROOT)}: {target} (no such file)")
+            elif (
+                anchor
+                and destination.suffix == ".md"
+                and anchor not in _anchors(destination.read_text())
+            ):
+                broken.append(f"{document.relative_to(ROOT)}: {target} (no such heading)")
+    assert not broken
+
+
 def test_python_example_runs(checkout: Path, capsys: pytest.CaptureFixture[str]) -> None:
     (source,) = re.findall(r"```python\n(.*?)\n```", README, re.DOTALL)
     scope: dict[str, object] = {}
