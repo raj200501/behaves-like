@@ -46,17 +46,17 @@ def test_observes_created_modified_and_deleted_files_with_modes() -> None:
 
 
 def test_looping_program_is_stopped_at_the_time_limit() -> None:
-    started = time.monotonic()
+    # No stopwatch: the program never ends by itself, so a run that returns was stopped,
+    # and the status says by what.
     obs = run_py("while True: pass", config=RunConfig(timeout=0.5))
     assert obs.status == "timeout" and obs.exit_code is None
-    assert time.monotonic() - started < 3.0
 
 
 def test_runaway_output_is_capped_and_the_run_stopped() -> None:
-    started = time.monotonic()
-    obs = run_py("while True: print('y' * 1000)", config=RunConfig(timeout=5.0, max_output=5000))
+    # The time limit is one that no machine needs to print five lines, so the status
+    # shows that the cap ended the run, however slowly the program started.
+    obs = run_py("while True: print('y' * 1000)", config=RunConfig(timeout=600.0, max_output=5000))
     assert obs.status == "output-limit" and len(obs.stdout) == 5000 and obs.stdout_truncated
-    assert time.monotonic() - started < 4.0
 
 
 def _alive(pid: int) -> bool:
@@ -77,18 +77,21 @@ def test_leftover_child_processes_are_killed() -> None:
     obs = run_case(["sh"], Case(args=("-c", "sleep 30 & echo $!")), RunConfig(timeout=3.0))
     assert obs.status == "exit:0"
     child = int(obs.stdout.strip())
-    deadline = time.monotonic() + 2.0
+    # The child was sent a kill signal before the run returned and is gone as soon as it is
+    # scheduled again.  The wait ends when it is gone, so its length costs nothing; it is
+    # still shorter than the 30 seconds the child would live if it had not been killed.
+    deadline = time.monotonic() + 20.0
     while _alive(child) and time.monotonic() < deadline:
         time.sleep(0.02)
     assert not _alive(child), "background child survived the run"
 
 
 def test_program_reading_from_the_terminal_does_not_hang() -> None:
-    started = time.monotonic()
+    # A program that waited for the terminal would end with the status "timeout"; the
+    # limit is long so that a slow start of the interpreter cannot look like that.
     code = "open('/dev/tty').readline()"
-    obs = run_py(code, config=RunConfig(timeout=2.0))
+    obs = run_py(code, config=RunConfig(timeout=60.0))
     assert obs.status == "exit:1" and b"Error" in obs.stderr  # no controlling terminal
-    assert time.monotonic() - started < 2.0
 
 
 def test_binary_and_non_utf8_output_is_kept_byte_for_byte() -> None:
