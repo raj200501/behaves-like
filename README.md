@@ -13,7 +13,7 @@ Both programs are opaque to it. It only runs commands and reads their output.
 A program that is meant to replace another one (a port, a rewrite, a faster
 implementation, the work of a coding agent) is usually checked against a few example
 inputs. A few examples exercise a few behaviors, so a replacement that is wrong on an
-unterminated last line, a repeated option or an unreadable file passes, and nothing says
+unterminated last line, an empty input or an unreadable file passes, and nothing says
 how much of the reference's behavior the examples covered. behaves-like uses the reference
 program itself as the specification: it generates inputs, groups them by the kind of
 behavior the reference shows, compares the candidate on all of them, and reports how many

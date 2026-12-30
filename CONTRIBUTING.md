@@ -41,3 +41,15 @@ Create `bench/programs/<name>/` with `reference.py`, `variants/`, `equivalents/`
 exactly one planted divergence and a witness input; each equivalent must be observably
 identical to the reference on every input. `tests/test_fixtures.py` checks the witnesses
 and runs the equivalents against the seeds and witnesses.
+
+## Before a release
+
+From a fresh clone, in a clean virtual environment:
+
+1. `python3 -m pip install -e .`, then the three quickstart commands of the README exactly
+   as written. Their output must be what the README shows, with exit status 0, 1 and 0.
+2. `python3 -m pip install -e ".[dev]"`, then the checks above, on every supported Python
+   version that is at hand.
+3. `sh examples/demo.sh` must end with exit status 0 in under a minute.
+4. No temporary or debug files are tracked, no markers of unfinished work are left in the
+   code, and `git status` is clean after all of the above has run.
