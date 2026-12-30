@@ -28,8 +28,10 @@ behaves-like bench --smoke --out bench-smoke
 - Anything random takes a `random.Random` argument. The same seed and budget must give the
   same suite; `tests/test_exploration.py` checks this.
 - A number in the README must be produced by a command in the repository. If you change
-  generation, masking, comparison or scoring, re-run `behaves-like bench` and update
-  `bench/results/` and the README tables together.
+  generation, masking, comparison, minimization or scoring, re-run
+  `behaves-like bench --budget 400 --runs 3` and update `bench/results/` and the README
+  tables together. `tests/test_readme.py` fails when the quickstart output or the tables in
+  the README differ from what the commands print and from the committed results.
 - Record design decisions and their trade-offs in `docs/DESIGN.md`.
 
 ## Adding a fixture program

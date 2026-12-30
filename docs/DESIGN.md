@@ -146,8 +146,16 @@ reached a new class clearly more often than a mutant did, and that version exerc
 classes and found fewer planted divergences than the feedback-free baseline. Which source
 pays off depends on the program and on how far the exploration has come, so the split is
 now measured instead of fixed. The cost is that early inputs are spent learning the yields.
-What the feedback buys after this change is reported in the README's evaluation; at the
-budgets a test run can afford it is a modest gain, not a large one.
+
+*What the feedback buys* is reported in the README's evaluation, and it is less than the
+design hoped for. In the committed benchmark the `novelty` strategy reaches more behavior
+classes than the baseline from a hundred inputs on, and it does not detect more of the
+planted divergences: the detection rates of the two strategies differ by less than the
+runs of one strategy differ from each other. The grammar and the mutators, which both
+strategies share, do most of the work. The feedback stays the default because the score
+is computed over classes and more classes per input make it a statement about more of the
+program's behavior; `--strategy random` selects the baseline, and the benchmark keeps
+measuring both.
 
 **Baseline.** The `random` strategy draws every input independently, half from the grammar
 and half as a mutant of one of the original seeds, with no feedback. It uses the same

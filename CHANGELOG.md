@@ -21,8 +21,8 @@ All notable changes to this project are recorded here. The format follows
   wider than the measured values; further reference runs where two runs may have agreed by
   chance, during exploration and, for value-only divergences, during grading.
 - Structural comparison with divergence signatures, delta-debugging minimization to
-  one-minimal reproducers with normalized file names and characters, and regression suites
-  that replay without the generator.
+  one-minimal reproducers with normalized file names, content and operands, and regression
+  suites that replay without the generator.
 - Class-weighted scoring with bootstrap intervals, raw case agreement and grader-strength
   figures (behavior classes exercised, saturation curve).
 - Commands `compare`, `explore`, `replay`, `minimize`, `bench`; text, JSON and JUnit output;
@@ -33,3 +33,27 @@ All notable changes to this project are recorded here. The format follows
   behind `behaves-like bench`.
 - Spec keys `required` (flags) and `[tokens] lines` (whole example lines).
 - Offline demo script `examples/demo.sh`.
+- Evaluation results of `behaves-like bench --budget 400 --runs 3` under `bench/results`,
+  and the same tables in the README; tests keep the README's quickstart output and tables
+  identical to what the commands produce.
+- Comparison of the installed `printf` implementations (GNU coreutils, dash, bash) with
+  `examples/installed_printf.sh`; reports and regression suites under
+  `bench/results/installed`.
+- A result of `NOT GRADED` (exit status 2) when there are no inputs or the reference
+  disagrees with itself on every input, instead of a score over zero inputs; an error
+  (exit status 2) for a reference command that cannot be started and for limits that make
+  no sense.
+- Reports that are printable whatever bytes the programs write; a count of diverging
+  inputs that did not diverge again during minimization (`not_reproduced`); exact counts
+  of program runs, with confirmation and minimization runs listed separately.
+- Further reference runs for the other inputs of a class in which one input varied in a
+  way no mask explains, so that an input that agreed with itself by chance is not scored.
+- A time budget (`--time`) is recorded in the suite and in the report.
+- Content in the text report is shown so that it can be read back without ambiguity:
+  backslash and double quote are escaped, invisible characters appear as their bytes.
+- Exit status 2 for every internal error and for malformed suite and case files, which
+  are checked when they are loaded; status 1 only ever means that the candidate diverges.
+- `docs/METHOD.md`: definitions, procedure, statistics, evaluation protocol and threats to
+  validity.
+- GitHub Actions workflow: ruff, mypy --strict, tests on Python 3.11 and 3.12, benchmark
+  smoke run, JUnit report of a conformance run.
