@@ -29,6 +29,8 @@ jobs:
         run: pytest
       - name: Bench smoke run
         run: behaves-like bench --smoke --out bench-smoke
+      - name: Offline demo
+        run: PYTHON=python sh examples/demo.sh
       - name: Conformance example with JUnit output
         run: |
           behaves-like explore \
