@@ -44,10 +44,10 @@ and otherwise an object `{"base64": "..."}`.
 
 A file change is `{"path": "out.txt", "change": "created", "state": {...}}` with `change`
 one of `created`, `modified`, `deleted`. `state` is absent for `deleted`; otherwise it is
-`{"kind": "file", "mode": 420, "content": <bytes>}` where `kind` is `file`, `dir`,
+`{"kind": "file", "mode": "0644", "content": <bytes>}` where `kind` is `file`, `dir`,
 `symlink` (content is the link target) or `other`, `mode` is the permission bits as a
-decimal number, and `truncated: true` appears when the content was cut at the file size
-limit.
+string of octal digits, `content` is present for files and symbolic links, and
+`truncated: true` appears when the content was cut at the file size limit.
 
 ### Mask
 
