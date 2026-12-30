@@ -35,7 +35,9 @@ All notable changes to this project are recorded here. The format follows
 - Offline demo script `examples/demo.sh`.
 - Evaluation results of `behaves-like bench --budget 400 --runs 3` under `bench/results`,
   and the same tables in the README; tests keep the README's quickstart output and tables
-  identical to what the commands produce.
+  identical to what the commands produce, the commands and options it names in step with
+  the parser, and the keys of `docs/SCHEMA.md` in step with the files the tool writes.
+- Help text for every argument of every command.
 - Comparison of the installed `printf` implementations (GNU coreutils, dash, bash) with
   `examples/installed_printf.sh`; reports and regression suites under
   `bench/results/installed`.

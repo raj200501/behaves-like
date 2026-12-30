@@ -643,6 +643,8 @@ Not done in this version:
 - [docs/METHOD.md](docs/METHOD.md): definitions, procedure, statistics, evaluation protocol
 - [docs/SPEC.md](docs/SPEC.md): the spec file format
 - [docs/SCHEMA.md](docs/SCHEMA.md): the JSON report and suite formats
+- [examples/README.md](examples/README.md): the offline demo and the comparison of
+  installed programs
 - [CONTRIBUTING.md](CONTRIBUTING.md): development setup and checks
 - [CHANGELOG.md](CHANGELOG.md)
 

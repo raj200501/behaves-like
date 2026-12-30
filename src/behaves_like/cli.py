@@ -280,7 +280,8 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=Path("bench/results"),
         metavar="DIR",
-        help="directory for results.json and results.md (default: bench/results)",
+        help="directory for results.json and results.md, or smoke.json and smoke.md with "
+        "--smoke (default: bench/results)",
     )
     return parser
 
