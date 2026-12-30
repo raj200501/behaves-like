@@ -12,8 +12,9 @@ It treats both programs as opaque: it only runs commands and reads their output.
 Work in progress. This revision contains the observation model, structural comparison,
 measured nondeterminism masking, test-input generation with novelty guidance,
 minimization, scoring, saved suites, the command line, eight fixture programs with planted
-divergences and equivalent controls, and an offline demo (`sh examples/demo.sh`). The
-committed evaluation results and the full documentation follow; see the roadmap below.
+divergences and equivalent controls, an offline demo (`sh examples/demo.sh`) and a
+comparison of the installed `printf` implementations (`sh examples/installed_printf.sh`).
+The committed evaluation results and the full documentation follow; see the roadmap below.
 
 ## Install
 
@@ -44,10 +45,10 @@ behaves-like 0.1.0
 reference: python3 bench/programs/linesort/reference.py
 candidate: python3 bench/programs/linesort/variants/v1_numeric_ignores_reverse.py
 
-inputs: 8 (8 scored, 0 flaky)   behavior classes: 8   runs: 78 reference, 37 candidate
+inputs: 8 (8 scored, 0 flaky)   behavior classes: 8   runs: 55 reference, 37 candidate
 new classes per 100 inputs: 8
 masks learned from reference runs: 1 (<type> is masked; {type} is any value of that type, compared as is)
-  number in stderr: 'linesort: sorted {number} lines in <number> ms' (differing values seen: '0.027', '0.029')
+  number in stderr: 'linesort: sorted {number} lines in <number> ms' (differing values seen: '0.027', '0.037')
     applies to 1: k008
 note: confirmation: 1 input(s) on which the candidate differed only in values or line order were run again on the reference (3 run(s)); for 0 of them the reference itself varies there
 
@@ -57,7 +58,7 @@ score
 
 divergences: 1 distinct
 [1] stdout:line-order
-    seen on 1 input(s) in class(es) k001
+    seen on 1 input(s) in 1 class(es): k001
     reproducer (9 units, from 18, one-minimal): args=["-n", "-r"] stdin="a\n\n"
     stdout [line-order] line 1: expected "a", got ""
     expected: exit:0 stdout="a\n\n"
@@ -96,9 +97,6 @@ from Python: `behaves_like.compare`, `explore`, `replay`, `grade`, `minimize`.
 - Evaluation with committed results: detection rate against budget for novelty-guided and
   random generation, false alarms with and without masking, reproducer sizes, interval
   widths, run time
-- Comparison of independently implemented installed utilities
-- Hardening tests for binary output, very large output, terminal reads, timeouts, leftover
-  child processes and flaky references
 - Full README with the evaluation tables
 
 ## License
