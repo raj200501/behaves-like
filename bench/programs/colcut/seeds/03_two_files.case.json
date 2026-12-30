@@ -1,0 +1,1 @@
+{"args": ["-f1", "-d:", "one.txt", "two.txt"], "stdin": "", "files": {"one.txt": "root:x:0\nuser:y:1000\n", "two.txt": "plain line\n:leading\n"}}

@@ -1,0 +1,1 @@
+{"args": ["--list-vars", "page.txt"], "stdin": "", "files": {"page.txt": "{{title}}\n{{city}} {{count}} {{a}} {{b}}\n{{title|len}}\n"}}

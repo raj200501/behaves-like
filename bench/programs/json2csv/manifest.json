@@ -1,0 +1,139 @@
+{
+  "name": "json2csv",
+  "summary": "Converts a JSON array of objects to CSV: column discovery or an explicit column list, minimal or full quoting, a custom delimiter.",
+  "reference": "reference.py",
+  "spec": "spec.toml",
+  "seeds": "seeds",
+  "nondeterminism": [],
+  "candidates": [
+    {
+      "id": "v1-columns-sorted",
+      "path": "variants/v1_columns_sorted.py",
+      "truth": "divergent",
+      "category": "ordering",
+      "subtlety": 1,
+      "description": "Discovered columns are sorted by name instead of being kept in the order of first appearance.",
+      "witness": {
+        "args": [],
+        "stdin": "[{\"b\": 1, \"a\": 2}]",
+        "files": {}
+      }
+    },
+    {
+      "id": "v2-quote-all-skips-empty",
+      "path": "variants/v2_quote_all_skips_empty.py",
+      "truth": "divergent",
+      "category": "flag-handling",
+      "subtlety": 2,
+      "description": "With --quote all an empty field is left unquoted.",
+      "witness": {
+        "args": [
+          "--quote",
+          "all"
+        ],
+        "stdin": "[{\"a\": null, \"b\": \"x\"}]",
+        "files": {}
+      }
+    },
+    {
+      "id": "v3-null-written-as-word",
+      "path": "variants/v3_null_written_as_word.py",
+      "truth": "divergent",
+      "category": "edge-case",
+      "subtlety": 2,
+      "description": "An explicit null is written as the word null instead of an empty field (a missing key still gives an empty field).",
+      "witness": {
+        "args": [],
+        "stdin": "[{\"a\": null}]",
+        "files": {}
+      }
+    },
+    {
+      "id": "v4-quote-char-does-not-force-quoting",
+      "path": "variants/v4_quote_char_does_not_force_quoting.py",
+      "truth": "divergent",
+      "category": "edge-case",
+      "subtlety": 2,
+      "description": "A field that contains a double quote but no delimiter or line break is written unquoted, with the quote not doubled.",
+      "witness": {
+        "args": [],
+        "stdin": "[{\"a\": \"x\\\"y\"}]",
+        "files": {}
+      }
+    },
+    {
+      "id": "v5-blank-lines-without-columns",
+      "path": "variants/v5_blank_lines_without_columns.py",
+      "truth": "divergent",
+      "category": "trailing-newline",
+      "subtlety": 2,
+      "description": "When the records have no columns at all (only empty objects) an empty line is printed for the header and for every record instead of nothing.",
+      "witness": {
+        "args": [],
+        "stdin": "[{}]",
+        "files": {}
+      }
+    },
+    {
+      "id": "v6-non-object-record-skipped",
+      "path": "variants/v6_non_object_record_skipped.py",
+      "truth": "divergent",
+      "category": "error-handling",
+      "subtlety": 2,
+      "description": "An array element that is not an object is skipped silently instead of ending the run with an error message and exit status 1.",
+      "witness": {
+        "args": [],
+        "stdin": "[{\"a\": 1}, 2]",
+        "files": {}
+      }
+    },
+    {
+      "id": "v7-big-integers-through-float",
+      "path": "variants/v7_big_integers_through_float.py",
+      "truth": "divergent",
+      "category": "large-input",
+      "subtlety": 3,
+      "description": "Integers of 10^15 and above are converted to floating point before printing, so 12345678901234567890 comes out as 1.2345678901234567e+19. Threshold: only integers with 16 or more digits.",
+      "witness": {
+        "args": [],
+        "stdin": "[{\"a\": 12345678901234567890}]",
+        "files": {}
+      }
+    },
+    {
+      "id": "v8-columns-from-first-records",
+      "path": "variants/v8_columns_from_first_records.py",
+      "truth": "divergent",
+      "category": "large-input",
+      "subtlety": 3,
+      "description": "Columns are discovered in the first 16 records only; a key that first appears in a later record gets no column. Threshold: only inputs with more than 16 records.",
+      "witness": {
+        "args": [],
+        "stdin": "[{\"a\": 1}, {\"a\": 1}, {\"a\": 1}, {\"a\": 1}, {\"a\": 1}, {\"a\": 1}, {\"a\": 1}, {\"a\": 1}, {\"a\": 1}, {\"a\": 1}, {\"a\": 1}, {\"a\": 1}, {\"a\": 1}, {\"a\": 1}, {\"a\": 1}, {\"a\": 1}, {\"b\": 2}]",
+        "files": {}
+      }
+    },
+    {
+      "id": "v9-unknown-columns-dropped",
+      "path": "variants/v9_unknown_columns_dropped.py",
+      "truth": "divergent",
+      "category": "flag-handling",
+      "subtlety": 2,
+      "description": "A name in --columns that no record has is left out of the output instead of giving a column of empty fields.",
+      "witness": {
+        "args": [
+          "--columns",
+          "a,zz"
+        ],
+        "stdin": "[{\"a\": 1}]",
+        "files": {}
+      }
+    },
+    {
+      "id": "e1-column-major",
+      "path": "equivalents/e1_column_major.py",
+      "truth": "equivalent",
+      "description": "Renders values through a table keyed by type, assembles the output column by column and transposes it, and decides quoting in one scan over each field."
+    }
+  ]
+}

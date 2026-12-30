@@ -1,0 +1,1 @@
+{"args": ["--complement", "-f", "2", "-d", ",", "--output-delimiter", " | "], "stdin": "a,b,c\nd,e,f\ng,h", "files": {}}

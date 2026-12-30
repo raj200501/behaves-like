@@ -1,0 +1,43 @@
+version = 1
+
+[stdin]
+format = "lines"
+
+[[flag]]
+names = ["-p", "--precision"]
+value = "int"
+min = 0
+max = 12
+
+[[flag]]
+names = ["-e", "--expr"]
+value = "string"
+examples = ["1 + 2", "7 / 2", "2 ^ 3 ^ 2", "x = 4", "1 / 0", "5 / 2", "-7 % 3", "max(1, 2)", "1 / 3"]
+
+[[flag]]
+names = ["--trace"]
+
+[[positional]]
+name = "FILE"
+value = "file"
+format = "lines"
+min = 0
+max = 2
+
+[tokens]
+lines = [
+    "1 + 2 * 3", "7 / 2", "10 / 4", "1 / 3", "2 / 3", "5 / 2", "1 / 8", "-1 / 3", "0.1 + 0.2",
+    "2 ^ 10", "2 ^ 3 ^ 2", "-2 ^ 2", "2 ^ -1", "-7 % 3", "7 % -3", "100 % 7", "(1 + 2) * 3",
+    "x = 5", "x * 2", "x = x + 1", "y", "1 / 0", "3 +", "foo(1)", "max(1, 2.5, 3)",
+    "min(4, -1)", "abs(-3.5)", "floor(-7 / 2)", "10 ^ 18 + 1", "0 - 1 / 4000000", "# a comment",
+]
+
+[[example]]
+stdin = "1 + 2 * 3\n7 / 2\nx = 5\nx ^ 2\n"
+
+[[example]]
+args = ["-p", "2"]
+stdin = "1 / 3\n# skipped\nmax(2, 7) % 4\n"
+
+[[example]]
+args = ["-e", "a = 3", "-e", "a * a - 1"]

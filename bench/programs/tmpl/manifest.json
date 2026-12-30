@@ -1,0 +1,227 @@
+{
+  "name": "tmpl",
+  "summary": "Fills in {{NAME}} placeholders of a text template from -D definitions and a variables file, with filters, a strict mode and a listing of the names used.",
+  "reference": "reference.py",
+  "spec": "spec.toml",
+  "seeds": "seeds",
+  "nondeterminism": [
+    {
+      "feature": "--list-vars",
+      "stream": "stdout",
+      "kind": "unordered"
+    }
+  ],
+  "candidates": [
+    {
+      "id": "v1-undefined-keeps-placeholder",
+      "path": "variants/v1_undefined_keeps_placeholder.py",
+      "truth": "divergent",
+      "category": "edge-case",
+      "subtlety": 1,
+      "description": "A variable that is not defined is rendered as its placeholder text instead of nothing.",
+      "witness": {
+        "args": [],
+        "stdin": "a {{x}} b\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "v2-vars-file-beats-define",
+      "path": "variants/v2_vars_file_beats_define.py",
+      "truth": "divergent",
+      "category": "flag-handling",
+      "subtlety": 2,
+      "description": "A name defined both in the --vars FILE and with -D gets the value from the file instead of the one from -D.",
+      "witness": {
+        "args": [
+          "--vars",
+          "v.txt",
+          "-D",
+          "a=cli"
+        ],
+        "stdin": "{{a}}",
+        "files": {
+          "v.txt": "a=file\n"
+        }
+      }
+    },
+    {
+      "id": "v3-first-define-wins",
+      "path": "variants/v3_first_define_wins.py",
+      "truth": "divergent",
+      "category": "flag-handling",
+      "subtlety": 2,
+      "description": "When -D defines the same name more than once, the first definition wins instead of the last.",
+      "witness": {
+        "args": [
+          "-D",
+          "a=1",
+          "-D",
+          "a=2"
+        ],
+        "stdin": "{{a}}",
+        "files": {}
+      }
+    },
+    {
+      "id": "v4-value-cut-at-second-equals",
+      "path": "variants/v4_value_cut_at_second_equals.py",
+      "truth": "divergent",
+      "category": "edge-case",
+      "subtlety": 2,
+      "description": "A -D value ends at its next = sign: -D a=x=y defines a as x instead of x=y.",
+      "witness": {
+        "args": [
+          "-D",
+          "a=x=y"
+        ],
+        "stdin": "{{a}}",
+        "files": {}
+      }
+    },
+    {
+      "id": "v5-unknown-filter-ignored",
+      "path": "variants/v5_unknown_filter_ignored.py",
+      "truth": "divergent",
+      "category": "error-handling",
+      "subtlety": 2,
+      "description": "An unknown filter is skipped instead of being reported as a problem.",
+      "witness": {
+        "args": [
+          "-D",
+          "a=1"
+        ],
+        "stdin": "{{a|nope}}",
+        "files": {}
+      }
+    },
+    {
+      "id": "v6-adds-final-newline",
+      "path": "variants/v6_adds_final_newline.py",
+      "truth": "divergent",
+      "category": "trailing-newline",
+      "subtlety": 2,
+      "description": "A newline is added at the end of the output when the template does not end with one.",
+      "witness": {
+        "args": [],
+        "stdin": "no newline",
+        "files": {}
+      }
+    },
+    {
+      "id": "v7-escape-keeps-backslash",
+      "path": "variants/v7_escape_keeps_backslash.py",
+      "truth": "divergent",
+      "category": "edge-case",
+      "subtlety": 3,
+      "description": "An escaped placeholder opener (a backslash and two braces) is copied together with its backslash instead of without it.",
+      "witness": {
+        "args": [],
+        "stdin": "\\{{a}}\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "v8-len-counts-bytes",
+      "path": "variants/v8_len_counts_bytes.py",
+      "truth": "divergent",
+      "category": "edge-case",
+      "subtlety": 3,
+      "description": "The len filter counts the bytes of the UTF-8 encoding instead of characters; visible only for values with non-ASCII characters.",
+      "witness": {
+        "args": [
+          "-D",
+          "a=Zürich"
+        ],
+        "stdin": "{{a|len}}",
+        "files": {}
+      }
+    },
+    {
+      "id": "v9-trim-strips-all-whitespace",
+      "path": "variants/v9_trim_strips_all_whitespace.py",
+      "truth": "divergent",
+      "category": "edge-case",
+      "subtlety": 3,
+      "description": "The trim filter removes every kind of whitespace at both ends (carriage returns, line breaks, no-break spaces), not only spaces and tabs.",
+      "witness": {
+        "args": [
+          "--vars",
+          "v.txt"
+        ],
+        "stdin": "[{{a|trim}}]",
+        "files": {
+          "v.txt": "a=x\r\n"
+        }
+      }
+    },
+    {
+      "id": "v10-strict-still-renders",
+      "path": "variants/v10_strict_still_renders.py",
+      "truth": "divergent",
+      "category": "error-handling",
+      "subtlety": 2,
+      "description": "With --strict an undefined variable is reported and the exit status is 1, but the template is rendered anyway, with nothing for that variable.",
+      "witness": {
+        "args": [
+          "--strict"
+        ],
+        "stdin": "a {{x}} b\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "v11-placeholder-limit",
+      "path": "variants/v11_placeholder_limit.py",
+      "truth": "divergent",
+      "category": "large-input",
+      "subtlety": 3,
+      "description": "Only the first 100 placeholders of a template are filled in; later ones are copied as they are. Threshold: only templates with more than 100 placeholders.",
+      "witness": {
+        "args": [
+          "-D",
+          "a=1"
+        ],
+        "stdin": "{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n{{a}}\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "v12-filters-right-to-left",
+      "path": "variants/v12_filters_right_to_left.py",
+      "truth": "divergent",
+      "category": "ordering",
+      "subtlety": 3,
+      "description": "The filters of a placeholder are applied from right to left instead of from left to right; visible only when two filters do not commute, such as trim and len.",
+      "witness": {
+        "args": [
+          "-D",
+          "a= x "
+        ],
+        "stdin": "{{a|trim|len}}",
+        "files": {}
+      }
+    },
+    {
+      "id": "v13-list-repeats-names",
+      "path": "variants/v13_list_repeats_names.py",
+      "truth": "divergent",
+      "category": "flag-handling",
+      "subtlety": 2,
+      "description": "--list-vars prints a name once for every placeholder that uses it instead of once in all.",
+      "witness": {
+        "args": [
+          "--list-vars"
+        ],
+        "stdin": "{{a}} {{a}}\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "e1-single-pass",
+      "path": "equivalents/e1_single_pass.py",
+      "truth": "equivalent",
+      "description": "Scans the template once as a single string while counting lines instead of splitting it into lines, and lists the names for --list-vars in the order of their first use."
+    }
+  ]
+}

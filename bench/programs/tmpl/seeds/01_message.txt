@@ -1,0 +1,4 @@
+To: {{name}}
+Subject: {{title|trim}}
+
+{{greeting}}, {{name}}. You have {{count}} new item(s).

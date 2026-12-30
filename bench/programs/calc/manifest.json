@@ -1,0 +1,252 @@
+{
+  "name": "calc",
+  "summary": "Evaluates arithmetic expressions line by line with exact fractions: variables, powers, a few functions, a rounding precision and a trace mode.",
+  "reference": "reference.py",
+  "spec": "spec.toml",
+  "seeds": "seeds",
+  "nondeterminism": [
+    {
+      "feature": "--trace",
+      "stream": "stderr",
+      "kind": "address"
+    }
+  ],
+  "candidates": [
+    {
+      "id": "v1-whole-number-division-truncates",
+      "path": "variants/v1_whole_number_division_truncates.py",
+      "truth": "divergent",
+      "category": "edge-case",
+      "subtlety": 1,
+      "description": "The quotient of two whole numbers is rounded down to a whole number (7 / 2 gives 3).",
+      "witness": {
+        "args": [
+          "-e",
+          "7 / 2"
+        ],
+        "stdin": "",
+        "files": {}
+      }
+    },
+    {
+      "id": "v2-power-groups-left",
+      "path": "variants/v2_power_groups_left.py",
+      "truth": "divergent",
+      "category": "edge-case",
+      "subtlety": 2,
+      "description": "The ^ operator groups to the left, so 2 ^ 3 ^ 2 is 64 instead of 512; visible only when a power is raised to a further power.",
+      "witness": {
+        "args": [
+          "-e",
+          "2 ^ 3 ^ 2"
+        ],
+        "stdin": "",
+        "files": {}
+      }
+    },
+    {
+      "id": "v3-remainder-keeps-sign-of-dividend",
+      "path": "variants/v3_remainder_keeps_sign_of_dividend.py",
+      "truth": "divergent",
+      "category": "edge-case",
+      "subtlety": 2,
+      "description": "a % b is computed by cutting the quotient toward zero, so the result takes the sign of a: -7 % 3 gives -1 instead of 2.",
+      "witness": {
+        "args": [
+          "-e",
+          "-7 % 3"
+        ],
+        "stdin": "",
+        "files": {}
+      }
+    },
+    {
+      "id": "v4-blank-lines-echoed",
+      "path": "variants/v4_blank_lines_echoed.py",
+      "truth": "divergent",
+      "category": "trailing-newline",
+      "subtlety": 2,
+      "description": "A blank input line gives an empty output line instead of nothing.",
+      "witness": {
+        "args": [],
+        "stdin": "1\n\n2\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "v5-division-by-zero-gives-zero",
+      "path": "variants/v5_division_by_zero_gives_zero.py",
+      "truth": "divergent",
+      "category": "error-handling",
+      "subtlety": 2,
+      "description": "x / 0 and x % 0 evaluate to 0 instead of being reported as division by zero.",
+      "witness": {
+        "args": [
+          "-e",
+          "1 / 0"
+        ],
+        "stdin": "",
+        "files": {}
+      }
+    },
+    {
+      "id": "v6-ties-round-to-even",
+      "path": "variants/v6_ties_round_to_even.py",
+      "truth": "divergent",
+      "category": "edge-case",
+      "subtlety": 3,
+      "description": "A value that lies exactly halfway between two printable values is rounded to the one with an even last digit instead of away from zero (5 / 2 with -p 0 gives 2).",
+      "witness": {
+        "args": [
+          "-p",
+          "0",
+          "-e",
+          "5 / 2"
+        ],
+        "stdin": "",
+        "files": {}
+      }
+    },
+    {
+      "id": "v7-negative-zero",
+      "path": "variants/v7_negative_zero.py",
+      "truth": "divergent",
+      "category": "edge-case",
+      "subtlety": 3,
+      "description": "A negative value that rounds to zero is printed as -0 instead of 0.",
+      "witness": {
+        "args": [
+          "-p",
+          "0",
+          "-e",
+          "-1 / 3"
+        ],
+        "stdin": "",
+        "files": {}
+      }
+    },
+    {
+      "id": "v8-precision-zero-is-default",
+      "path": "variants/v8_precision_zero_is_default.py",
+      "truth": "divergent",
+      "category": "flag-handling",
+      "subtlety": 2,
+      "description": "-p 0 is treated like no -p: values are printed with six digits after the point instead of being rounded to whole numbers.",
+      "witness": {
+        "args": [
+          "-p",
+          "0",
+          "-e",
+          "1 / 3"
+        ],
+        "stdin": "",
+        "files": {}
+      }
+    },
+    {
+      "id": "v9-only-last-expression",
+      "path": "variants/v9_only_last_expression.py",
+      "truth": "divergent",
+      "category": "flag-handling",
+      "subtlety": 2,
+      "description": "When -e is given more than once, only the last EXPR is evaluated.",
+      "witness": {
+        "args": [
+          "-e",
+          "1",
+          "-e",
+          "2"
+        ],
+        "stdin": "",
+        "files": {}
+      }
+    },
+    {
+      "id": "v10-line-numbers-wrap",
+      "path": "variants/v10_line_numbers_wrap.py",
+      "truth": "divergent",
+      "category": "large-input",
+      "subtlety": 3,
+      "description": "Line numbers in messages are kept in one byte and wrap around at 256. Threshold: only messages about lines after the 255th.",
+      "witness": {
+        "args": [],
+        "stdin": "1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1\n1 +\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "v11-trace-before-problem",
+      "path": "variants/v11_trace_before_problem.py",
+      "truth": "divergent",
+      "category": "ordering",
+      "subtlety": 3,
+      "description": "With --trace the trace line of a line that could not be evaluated is written before its problem report instead of after it.",
+      "witness": {
+        "args": [
+          "--trace",
+          "-e",
+          "1 / 0"
+        ],
+        "stdin": "",
+        "files": {}
+      }
+    },
+    {
+      "id": "v12-undefined-variable-is-zero",
+      "path": "variants/v12_undefined_variable_is_zero.py",
+      "truth": "divergent",
+      "category": "error-handling",
+      "subtlety": 2,
+      "description": "A variable that was never assigned evaluates to 0 instead of being reported.",
+      "witness": {
+        "args": [
+          "-e",
+          "nothing + 1"
+        ],
+        "stdin": "",
+        "files": {}
+      }
+    },
+    {
+      "id": "v13-problems-exit-zero",
+      "path": "variants/v13_problems_exit_zero.py",
+      "truth": "divergent",
+      "category": "error-handling",
+      "subtlety": 1,
+      "description": "The exit status stays 0 when a line could not be evaluated.",
+      "witness": {
+        "args": [
+          "-e",
+          "1 +"
+        ],
+        "stdin": "",
+        "files": {}
+      }
+    },
+    {
+      "id": "v14-trace-ignores-precision",
+      "path": "variants/v14_trace_ignores_precision.py",
+      "truth": "divergent",
+      "category": "flag-handling",
+      "subtlety": 3,
+      "description": "The value in a --trace line is always shown with six digits after the point, whatever -p says. The line also holds a memory address that changes from run to run.",
+      "witness": {
+        "args": [
+          "--trace",
+          "-p",
+          "2",
+          "-e",
+          "1 / 3"
+        ],
+        "stdin": "",
+        "files": {}
+      }
+    },
+    {
+      "id": "e1-postfix-fractions",
+      "path": "equivalents/e1_postfix_fractions.py",
+      "truth": "equivalent",
+      "description": "Checks a line and converts it to postfix form in one pass with an operator stack, runs the postfix program on a value stack and computes with fractions.Fraction."
+    }
+  ]
+}

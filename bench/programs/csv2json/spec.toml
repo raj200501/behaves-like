@@ -1,0 +1,48 @@
+version = 1
+
+[stdin]
+format = "csv"
+
+[[flag]]
+names = ["-d", "--delimiter"]
+value = "char"
+chars = ",,;|\t"
+
+[[flag]]
+names = ["--no-header"]
+
+[[flag]]
+names = ["--types"]
+
+[[flag]]
+names = ["--indent"]
+value = "int"
+min = 0
+max = 8
+
+[[flag]]
+names = ["-o", "--output"]
+value = "file"
+role = "output"
+examples = ["out.json", "result.json"]
+
+[[positional]]
+name = "FILE"
+value = "file"
+format = "csv"
+min = 0
+max = 1
+
+[tokens]
+words = ["id", "name", "42", "-7", "3.50", "007", "true", "null", "", "x y", "a\"b", "0"]
+
+[[example]]
+stdin = "id,name\n1,ann\n2,\"bob, jr\"\n"
+
+[[example]]
+args = ["--types", "--indent", "2"]
+stdin = "n,ok,ratio\n1,true,0.5\n007,null,\"2\"\n"
+
+[[example]]
+args = ["--no-header", "-o", "out.json", "table.csv"]
+files = { "table.csv" = "a;b\n\"x\"\"y\";2\n" }

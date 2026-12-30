@@ -1,0 +1,1 @@
+{"args": ["--trace", "sums.txt"], "stdin": "", "files": {"sums.txt": "t = 10\nt * 4\nt + 1\n"}}

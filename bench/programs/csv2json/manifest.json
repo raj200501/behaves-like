@@ -1,0 +1,180 @@
+{
+  "name": "csv2json",
+  "summary": "Converts CSV text to a JSON array: quoted fields, an optional header, typed conversion of unquoted fields, pretty-printing and an output file written through a temporary file.",
+  "reference": "reference.py",
+  "spec": "spec.toml",
+  "seeds": "seeds",
+  "nondeterminism": [
+    {
+      "feature": "-o FILE",
+      "stream": "stderr",
+      "kind": "path"
+    }
+  ],
+  "candidates": [
+    {
+      "id": "v1-no-final-newline",
+      "path": "variants/v1_no_final_newline.py",
+      "truth": "divergent",
+      "category": "trailing-newline",
+      "subtlety": 1,
+      "description": "The JSON text is written without the final newline.",
+      "witness": {
+        "args": [],
+        "stdin": "a\n1\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "v2-types-accepts-leading-zeros",
+      "path": "variants/v2_types_accepts_leading_zeros.py",
+      "truth": "divergent",
+      "category": "edge-case",
+      "subtlety": 2,
+      "description": "With --types a number with leading zeros such as 007 is converted to 7 instead of staying a string.",
+      "witness": {
+        "args": [
+          "--types"
+        ],
+        "stdin": "a\n007\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "v3-types-converts-quoted-fields",
+      "path": "variants/v3_types_converts_quoted_fields.py",
+      "truth": "divergent",
+      "category": "edge-case",
+      "subtlety": 3,
+      "description": "With --types a quoted field that looks like a number or keyword is converted too, although quoting marks it as text.",
+      "witness": {
+        "args": [
+          "--types"
+        ],
+        "stdin": "a\n\"12\"\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "v4-carriage-return-kept",
+      "path": "variants/v4_carriage_return_kept.py",
+      "truth": "divergent",
+      "category": "edge-case",
+      "subtlety": 2,
+      "description": "A carriage return before the newline is not treated as part of the line ending and stays at the end of the last field.",
+      "witness": {
+        "args": [],
+        "stdin": "a,b\r\n1,2\r\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "v5-extra-fields-dropped",
+      "path": "variants/v5_extra_fields_dropped.py",
+      "truth": "divergent",
+      "category": "error-handling",
+      "subtlety": 2,
+      "description": "A record with more fields than the header is cut to the header's length instead of ending the run with an error and exit status 1.",
+      "witness": {
+        "args": [],
+        "stdin": "a,b\n1,2,3\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "v6-doubled-quote-kept",
+      "path": "variants/v6_doubled_quote_kept.py",
+      "truth": "divergent",
+      "category": "edge-case",
+      "subtlety": 2,
+      "description": "A doubled quote inside a quoted field yields two quote characters instead of one.",
+      "witness": {
+        "args": [],
+        "stdin": "a\n\"x\"\"y\"\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "v7-indent-zero-is-compact",
+      "path": "variants/v7_indent_zero_is_compact.py",
+      "truth": "divergent",
+      "category": "flag-handling",
+      "subtlety": 2,
+      "description": "--indent 0 is treated like no --indent at all: the array comes out on one line instead of one item per line.",
+      "witness": {
+        "args": [
+          "--indent",
+          "0"
+        ],
+        "stdin": "a\n1\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "v8-indent-sorts-keys",
+      "path": "variants/v8_indent_sorts_keys.py",
+      "truth": "divergent",
+      "category": "ordering",
+      "subtlety": 3,
+      "description": "With --indent the keys of every object are sorted by name instead of keeping the header order; visible only when the header is not already sorted.",
+      "witness": {
+        "args": [
+          "--indent",
+          "1"
+        ],
+        "stdin": "b,a\n1,2\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "v9-batches-not-joined",
+      "path": "variants/v9_batches_not_joined.py",
+      "truth": "divergent",
+      "category": "large-input",
+      "subtlety": 3,
+      "description": "Records are rendered in batches of 256 and the batches are written one after another as separate arrays. Threshold: only inputs with more than 256 records.",
+      "witness": {
+        "args": [
+          "--no-header"
+        ],
+        "stdin": "x\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "v10-malformed-input-is-usage-error",
+      "path": "variants/v10_malformed_input_is_usage_error.py",
+      "truth": "divergent",
+      "category": "error-handling",
+      "subtlety": 2,
+      "description": "Malformed input (an unterminated quoted field, a repeated header name, too many fields) ends with exit status 2 instead of 1; the message is the same.",
+      "witness": {
+        "args": [],
+        "stdin": "a\n\"x\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "v11-report-counts-header",
+      "path": "variants/v11_report_counts_header.py",
+      "truth": "divergent",
+      "category": "flag-handling",
+      "subtlety": 2,
+      "description": "The report line printed for -o counts the header line as a record, so the number is one too high when there is a header.",
+      "witness": {
+        "args": [
+          "-o",
+          "out.json"
+        ],
+        "stdin": "a\n1\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "e1-find-scanner",
+      "path": "equivalents/e1_find_scanner.py",
+      "truth": "equivalent",
+      "description": "Reads the CSV by jumping between special characters with str.find, classifies typed fields with a separate function and stages the output file under a different temporary name."
+    }
+  ]
+}

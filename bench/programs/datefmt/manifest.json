@@ -1,0 +1,197 @@
+{
+  "name": "datefmt",
+  "summary": "Reformats calendar dates given one per line: strftime-like directives including ISO week numbers, day arithmetic, a strict mode and a header line with the current time.",
+  "reference": "reference.py",
+  "spec": "spec.toml",
+  "seeds": "seeds",
+  "nondeterminism": [
+    {
+      "feature": "--header",
+      "stream": "stdout",
+      "kind": "timestamp"
+    }
+  ],
+  "candidates": [
+    {
+      "id": "v1-day-not-padded",
+      "path": "variants/v1_day_not_padded.py",
+      "truth": "divergent",
+      "category": "edge-case",
+      "subtlety": 1,
+      "description": "%d prints the day of the month without the leading zero.",
+      "witness": {
+        "args": [],
+        "stdin": "2024-03-05\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "v2-century-leap-day-accepted",
+      "path": "variants/v2_century_leap_day_accepted.py",
+      "truth": "divergent",
+      "category": "edge-case",
+      "subtlety": 3,
+      "description": "29 February of a year that is divisible by four but not a leap year (1900, 2100) is accepted and read as 1 March instead of being reported as an invalid date.",
+      "witness": {
+        "args": [],
+        "stdin": "1900-02-29\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "v3-space-padded-day-gets-zero",
+      "path": "variants/v3_space_padded_day_gets_zero.py",
+      "truth": "divergent",
+      "category": "flag-handling",
+      "subtlety": 2,
+      "description": "The %e directive pads the day with a zero instead of a space.",
+      "witness": {
+        "args": [
+          "-f",
+          "%e"
+        ],
+        "stdin": "2024-03-05\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "v4-invalid-line-exits-zero",
+      "path": "variants/v4_invalid_line_exits_zero.py",
+      "truth": "divergent",
+      "category": "error-handling",
+      "subtlety": 2,
+      "description": "A line that is not a valid date is still reported on standard error, but the exit status stays 0.",
+      "witness": {
+        "args": [],
+        "stdin": "tomorrow\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "v5-mirrors-missing-final-newline",
+      "path": "variants/v5_mirrors_missing_final_newline.py",
+      "truth": "divergent",
+      "category": "trailing-newline",
+      "subtlety": 2,
+      "description": "When the last line of the input has no newline, the last output line is written without one too.",
+      "witness": {
+        "args": [],
+        "stdin": "2024-03-05",
+        "files": {}
+      }
+    },
+    {
+      "id": "v6-january-days-in-week-53",
+      "path": "variants/v6_january_days_in_week_53.py",
+      "truth": "divergent",
+      "category": "edge-case",
+      "subtlety": 3,
+      "description": "For the first days of January that belong to the last ISO week of the previous year, %V always prints 53, also when that year has only 52 weeks.",
+      "witness": {
+        "args": [
+          "-f",
+          "%G-W%V"
+        ],
+        "stdin": "2023-01-01\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "v7-input-cut-into-blocks",
+      "path": "variants/v7_input_cut_into_blocks.py",
+      "truth": "divergent",
+      "category": "large-input",
+      "subtlety": 3,
+      "description": "The input is processed in blocks of 4096 bytes, so a line that spans two blocks is treated as two lines and later line numbers shift. Threshold: only inputs longer than 4096 bytes.",
+      "witness": {
+        "args": [],
+        "stdin": "2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n2024-03-05\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "v8-files-in-sorted-order",
+      "path": "variants/v8_files_in_sorted_order.py",
+      "truth": "divergent",
+      "category": "ordering",
+      "subtlety": 2,
+      "description": "The FILE operands are processed in sorted order of their names instead of the order on the command line.",
+      "witness": {
+        "args": [
+          "b.txt",
+          "a.txt"
+        ],
+        "stdin": "",
+        "files": {
+          "a.txt": "2024-03-05\n",
+          "b.txt": "2023-03-05\n"
+        }
+      }
+    },
+    {
+      "id": "v9-unknown-directive-copied",
+      "path": "variants/v9_unknown_directive_copied.py",
+      "truth": "divergent",
+      "category": "error-handling",
+      "subtlety": 2,
+      "description": "An unknown format directive (or a lone % at the end) is copied to the output as it is instead of being a usage error with exit status 2.",
+      "witness": {
+        "args": [
+          "-f",
+          "%Q"
+        ],
+        "stdin": "2024-03-05\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "v10-short-years-not-padded",
+      "path": "variants/v10_short_years_not_padded.py",
+      "truth": "divergent",
+      "category": "edge-case",
+      "subtlety": 2,
+      "description": "%Y prints years below 1000 without leading zeros (999 instead of 0999); %F is not affected.",
+      "witness": {
+        "args": [],
+        "stdin": "0999-06-15\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "v11-header-time-format",
+      "path": "variants/v11_header_time_format.py",
+      "truth": "divergent",
+      "category": "flag-handling",
+      "subtlety": 3,
+      "description": "The time in the --header line is written with a space instead of the T and without the Z suffix. The line holds the current time, so the difference sits inside a value that changes from run to run.",
+      "witness": {
+        "args": [
+          "--header"
+        ],
+        "stdin": "",
+        "files": {}
+      }
+    },
+    {
+      "id": "v12-strict-ignored",
+      "path": "variants/v12_strict_ignored.py",
+      "truth": "divergent",
+      "category": "flag-handling",
+      "subtlety": 2,
+      "description": "--strict has no effect: the run continues after a line that is not a valid date.",
+      "witness": {
+        "args": [
+          "--strict"
+        ],
+        "stdin": "tomorrow\n2024-03-05\n",
+        "files": {}
+      }
+    },
+    {
+      "id": "e1-day-numbers",
+      "path": "equivalents/e1_day_numbers.py",
+      "truth": "equivalent",
+      "description": "Does not use the datetime module: converts dates to day numbers and back with era arithmetic, derives weekday, day of the year and ISO week from day numbers, and compiles the format once."
+    }
+  ]
+}

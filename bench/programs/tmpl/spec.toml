@@ -1,0 +1,48 @@
+version = 1
+
+[stdin]
+format = "text"
+
+[[flag]]
+names = ["-D", "--define"]
+value = "string"
+examples = ["name=World", "count=3", "greeting=Hello", "name=", "title=  padded  ", "city=Zürich", "a=1", "b=x=y"]
+
+[[flag]]
+names = ["--vars"]
+value = "file"
+format = "kv"
+
+[[flag]]
+names = ["--strict"]
+
+[[flag]]
+names = ["--list-vars"]
+
+[[positional]]
+name = "TEMPLATE"
+value = "file"
+format = "text"
+min = 0
+max = 1
+
+[tokens]
+words = ["name", "greeting", "count", "title", "city", "a", "b"]
+lines = [
+    "Hello, {{name}}!", "{{greeting}}, {{ name | upper }}.", "Total: {{count}} item(s)",
+    "{{title|trim|len}} characters", "{{ title | trim }}|", "\\{{name}} stays as it is",
+    "{{city|upper}} and {{city|len}}", "{{a}}{{b}}{{a}}", "{{missing}}", "{{name|bogus}}",
+    "{{ unterminated", "plain text without placeholders", "{{name}} meets {{greeting|lower}}",
+]
+
+[[example]]
+args = ["-D", "name=World"]
+stdin = "Hello, {{name}}!\n"
+
+[[example]]
+args = ["--vars", "vars.txt", "letter.txt"]
+files = { "vars.txt" = "name=Ann\ncity=Oslo\n", "letter.txt" = "Dear {{name}},\ngreetings from {{ city | upper }}.\n" }
+
+[[example]]
+args = ["--list-vars"]
+stdin = "{{name}} and {{greeting}}: {{name}}\n"

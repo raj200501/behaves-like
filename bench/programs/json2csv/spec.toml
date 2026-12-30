@@ -1,0 +1,43 @@
+version = 1
+
+[stdin]
+format = "json"
+
+[[flag]]
+names = ["-d", "--delimiter"]
+value = "char"
+chars = ",;|\t"
+
+[[flag]]
+names = ["--columns"]
+value = "string"
+examples = ["id,name", "name", "id,missing", "b,a", "value"]
+
+[[flag]]
+names = ["--no-header"]
+
+[[flag]]
+names = ["--quote"]
+value = "choice"
+choices = ["minimal", "all"]
+
+[[positional]]
+name = "FILE"
+value = "file"
+format = "json"
+min = 0
+max = 1
+
+[tokens]
+words = ["id", "name", "value", "a", "b", "x,y", "say \"hi\"", "two\nlines", "", "true", "null"]
+
+[[example]]
+stdin = '[{"id": 1, "name": "ann"}, {"id": 2, "name": "bob, jr", "tags": ["x", "y"]}]'
+
+[[example]]
+args = ["--quote", "all", "-d", ";"]
+stdin = '[{"a": null, "b": true, "c": 1.5}, {"c": -2, "d": {"k": "v"}}]'
+
+[[example]]
+args = ["--columns", "name,id", "--no-header", "people.json"]
+files = { "people.json" = '{"id": 7, "name": "solo \"quoted\""}' }

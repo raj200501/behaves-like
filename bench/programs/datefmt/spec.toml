@@ -1,0 +1,47 @@
+version = 1
+
+[stdin]
+format = "lines"
+
+[[flag]]
+names = ["-f", "--format"]
+value = "string"
+examples = ["%Y-%m-%d", "%d.%m.%Y", "%a %e %b %Y", "%j", "%G-W%V-%u", "%A, %B %d", "%y%m%d", "%F %%", "%e"]
+
+[[flag]]
+names = ["-a", "--add-days"]
+value = "int"
+min = -400
+max = 400
+
+[[flag]]
+names = ["--strict"]
+
+[[flag]]
+names = ["--header"]
+
+[[positional]]
+name = "FILE"
+value = "file"
+format = "lines"
+min = 0
+max = 2
+
+[tokens]
+lines = [
+    "2024-02-29", "2023-12-31", "2021-01-01", "1999-12-31", "1900-02-28", "2000-02-29",
+    "31.01.2021", "0999-06-15", "2023-01-01", "2026-12-30", "2019-12-30", "2023-02-29",
+    "2024-03-05", "1970-01-01", "2100-03-01", "05.03.2024", "2022-01-02", "9999-12-31",
+    "2024-12-30", "2021-02-30", "not a date",
+]
+
+[[example]]
+stdin = "2026-12-30\n31.01.2021\n2024-02-29\n"
+
+[[example]]
+args = ["-f", "%a %e %b %Y (day %j, week %G-W%V)", "-a", "1"]
+stdin = "2023-12-31\n0999-06-15\n"
+
+[[example]]
+args = ["--header", "--strict", "dates.txt"]
+files = { "dates.txt" = "2021-01-01\n2021-02-30\n2021-03-01\n" }

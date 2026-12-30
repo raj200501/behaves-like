@@ -1,0 +1,7 @@
+rate = 0.075
+price = 120
+price * (1 + rate)
+price * rate
+
+# rounded to whole units
+floor(price * (1 + rate))

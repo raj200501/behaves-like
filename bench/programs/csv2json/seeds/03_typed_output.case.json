@@ -1,0 +1,1 @@
+{"args": ["--types", "-o", "out.json"], "stdin": "k,v\na,1\nb,-2.50\nc,true\nd,\n", "files": {}}
