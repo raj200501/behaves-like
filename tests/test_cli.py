@@ -335,3 +335,57 @@ def test_a_time_budget_is_recorded_as_one(
     code, out, _ = run(capsys, *base, "--budget", "12", "--no-out", "--format", "json", *FAST)
     config = json.loads(out)["config"]
     assert config["budget"] == 12 and "time_limit" not in config
+
+
+SUITE_SCHEMA = "behaves-like/suite/1"
+STORED_CASE = {
+    "id": "c1",
+    "class": "k9",
+    "input": {"args": []},
+    "expected": {"exit_code": 0, "stdout": "", "stderr": "", "files": []},
+}
+
+
+@pytest.mark.parametrize(
+    ("document", "message"),
+    [
+        ({"schema": SUITE_SCHEMA, "cases": [{"id": "c1"}]}, "missing key 'input'"),
+        ({"schema": SUITE_SCHEMA, "cases": "x"}, "malformed suite"),
+        ({"schema": SUITE_SCHEMA, "cases": [STORED_CASE], "classes": []}, "class k9"),
+        ({"schema": SUITE_SCHEMA, "cases": [{**STORED_CASE, "input": {"args": "a"}}]}, "args"),
+        ({"schema": "something/else", "cases": []}, "not a behaves-like suite"),
+        ([1, 2], "not a behaves-like suite"),
+    ],
+)
+def test_a_malformed_suite_is_an_error_not_a_divergence(
+    document: object, message: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "suite.json"
+    path.write_text(json.dumps(document))
+    code, out, err = run(capsys, "replay", path, "--candidate", f"{sys.executable} -c pass")
+    assert code == 2 and not out
+    assert message in err and str(path) in err and "Traceback" not in err
+
+
+def test_a_malformed_case_file_names_the_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "case.json"
+    path.write_text('{"args": ["a"], "stdin": 5}')
+    command = f"{sys.executable} -c pass"
+    code, _, err = run(capsys, "minimize", path, "--reference", command, "--candidate", command)
+    assert code == 2 and f"{path}: not a valid case" in err and "Traceback" not in err
+
+
+def test_an_unexpected_exception_is_exit_status_two(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    def broken(*args: object, **options: object) -> None:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr("behaves_like.api.explore", broken)
+    code, out, err = run(
+        capsys, "explore", "--reference", f"{sys.executable} -c pass", "-o", tmp_path / "s.json"
+    )
+    assert code == 2 and not out  # status 1 is reserved for "the candidate diverges"
+    assert "internal error" in err and "RuntimeError: boom" in err

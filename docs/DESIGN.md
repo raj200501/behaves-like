@@ -261,6 +261,14 @@ would make the tool's own message the expected behavior, and a candidate with th
 typo would agree with it, so `compare`, `explore`, `minimize` and `replay --reference`
 stop with exit status 2 before anything is run.
 
+**Exit status 1 is reserved for "the candidate diverges".** A grader is driven by scripts
+that read the exit status, so a defect of the tool must never look like a verdict. An
+exception that the command line does not expect is printed with its traceback and ends
+with status 2; an earlier revision left it to the interpreter, whose status for an
+uncaught exception is 1. Suite files are checked when they are loaded (required keys,
+types, every input's class defined), so a truncated or hand-edited suite is reported as
+such, with the file name, instead of failing somewhere in the middle of a replay.
+
 **The candidate is run once per input.** Its nondeterminism is not measured; a candidate
 whose output varies where the reference's does not is simply wrong on the runs where it
 differs. Such divergences often fail to reproduce when minimization runs both programs

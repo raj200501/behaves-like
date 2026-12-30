@@ -10,6 +10,7 @@ import argparse
 import json
 import math
 import sys
+import traceback
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -273,7 +274,10 @@ def _load_case(path: Path) -> Case:
                 break
     if not isinstance(data, dict):
         raise ValueError(f"{path}: expected a JSON object describing a case")
-    return Case.from_json(data)
+    try:
+        return Case.from_json(data)
+    except ValueError as exc:
+        raise ValueError(f"{path}: not a valid case: {exc}") from None
 
 
 def _verdict(report: api.Report) -> int:
@@ -419,6 +423,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_ERROR
     except (OSError, ValueError) as exc:
         print(f"behaves-like: error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    except Exception as exc:
+        # Status 1 means "the candidate diverges".  A defect of the tool must not look like
+        # one, so nothing is left to the interpreter's default status for a traceback.
+        traceback.print_exc()
+        print(f"behaves-like: internal error: {type(exc).__name__}: {exc}", file=sys.stderr)
         return EXIT_ERROR
 
 

@@ -127,15 +127,32 @@ class Suite:
     def from_json(cls, data: dict[str, Any]) -> Suite:
         if data.get("schema") != SUITE_SCHEMA:
             raise ValueError(f"not a behaves-like suite (schema {data.get('schema')!r})")
-        return cls(
-            reference=str(data.get("reference", "")),
-            cases=[SuiteCase.from_json(c) for c in data.get("cases", [])],
-            classes=[BehaviorClass.from_json(c) for c in data.get("classes", [])],
-            config=dict(data.get("config", {})),
-            grammar=dict(data.get("grammar", {})),
-            notes=[str(n) for n in data.get("notes", [])],
-            reference_runs=int(data.get("reference_runs", 0)),
-        )
+        for key in ("cases", "classes"):
+            items = data.get(key, [])
+            if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+                raise ValueError(f"malformed suite: {key!r} must be a list of objects")
+        try:
+            suite = cls(
+                reference=str(data.get("reference", "")),
+                cases=[SuiteCase.from_json(c) for c in data.get("cases", [])],
+                classes=[BehaviorClass.from_json(c) for c in data.get("classes", [])],
+                config=dict(data.get("config", {})),
+                grammar=dict(data.get("grammar", {})),
+                notes=[str(n) for n in data.get("notes", [])],
+                reference_runs=int(data.get("reference_runs", 0)),
+            )
+        except KeyError as exc:
+            raise ValueError(f"malformed suite: missing key {exc}") from exc
+        except (TypeError, AttributeError, ValueError) as exc:
+            raise ValueError(f"malformed suite: {exc}") from exc
+        defined = {behavior.id for behavior in suite.classes}
+        for case in suite.cases:
+            if case.class_id not in defined:
+                raise ValueError(
+                    f"malformed suite: input {case.id} belongs to class {case.class_id}, "
+                    "which the suite does not define"
+                )
+        return suite
 
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -149,7 +166,10 @@ class Suite:
             raise ValueError(f"{path}: not valid JSON ({exc})") from exc
         if not isinstance(data, dict):
             raise ValueError(f"{path}: not a behaves-like suite")
-        return cls.from_json(data)
+        try:
+            return cls.from_json(data)
+        except ValueError as exc:
+            raise ValueError(f"{path}: {exc}") from exc
 
 
 @dataclass(frozen=True)
