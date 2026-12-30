@@ -366,6 +366,12 @@ deduplicated by reproducer and signature, which after normalization merges input
 fail for the same reason. Minimizing every failing input would spend most of the run on
 re-finding the same reproducer.
 
+Two entries with the same signature are not merged when their reproducers differ, even
+when they look like one defect, for example an option reached once as `-u` and once as
+`--upper`. That the reference treats two spellings alike on one input does not show that
+it does so on all inputs, and a candidate can be wrong for one spelling only, so a merge
+would be a guess. The report keeps both entries and says why they stay separate.
+
 ## Scoring
 
 **Class score.** The headline is the share of behavior classes on which the candidate

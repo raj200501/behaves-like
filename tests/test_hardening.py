@@ -190,6 +190,38 @@ def test_a_candidate_that_hangs_is_a_divergence_with_a_small_reproducer(tmp_path
     raise failure
 
 
+SPELLINGS = """
+import sys
+args = sys.argv[1:]
+loud = bool(args) and args[0] in ("-u", "--upper")
+data = sys.stdin.read()
+sys.stdout.write(data.upper() if loud else data)
+"""
+
+
+def test_one_defect_reached_through_two_spellings_is_listed_twice_and_the_report_says_why(
+    tmp_path: Path,
+) -> None:
+    reference = script(tmp_path, "spell.py", SPELLINGS)
+    candidate = script(
+        tmp_path, "spell_bug.py", SPELLINGS.replace("data.upper() if loud else ", "")
+    )
+    seeds = tmp_path / "seeds"
+    seeds.mkdir()
+    (seeds / "1.case.json").write_text('{"args": ["-u"], "stdin": "ab\\n"}')
+    (seeds / "2.case.json").write_text('{"args": ["--upper"], "stdin": "ab\\n"}')
+    suite = api.explore(reference, seeds=seeds, only_seeds=True, use_help=False, run=RUN)
+    report = api.grade(suite, candidate, reference=reference)
+    assert [f.signature for f in report.findings] == ["stdout:case", "stdout:case"]
+    assert {f.case.args for f in report.findings} == {("-u",), ("--upper",)}
+    text = " ".join(render(report, "text").split())
+    assert "divergences: 2 distinct" in text
+    assert "stay separate because their minimized inputs differ" in text
+    one = api.grade(suite, candidate, reference=reference, per_signature=1)
+    assert len(one.findings) == 1
+    assert "stay separate" not in render(one, "text")
+
+
 def test_a_candidate_whose_output_varies_is_reported_as_such(tmp_path: Path) -> None:
     reference = script(tmp_path, "steady.py", "import sys\nsys.stdin.read()\nprint('alpha')\n")
     candidate, run = flaky_reference(tmp_path)

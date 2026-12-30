@@ -57,5 +57,8 @@ divergences: 7 distinct
     stdout [content] line 1: expected "0x0p+0", got "0x0p+00x0p+0"
     expected: exit:1 stdout="0x0p+0" stderr="/usr/bin/printf: ‘a’: expected a numeric value\n/usr/bin/printf: ‘9900000000000000000’: Numerical result out of range\n/usr/bin/printf: invalid field widt... (189 bytes)"
     actual:   exit:1 stdout="0x0p+00x0p+0" stderr="bash: line 1: printf: a: invalid number\nbash: line 1: printf: warning: 9900000000000000000: Numerical result out of range\n"
+entries with the same kind of difference stay separate because their minimized inputs
+  differ; they can be one defect that is reached in more than one way, such as two
+  spellings of an option
 
 result: DIVERGES

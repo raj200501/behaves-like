@@ -155,6 +155,12 @@ def render_text(report: Report) -> str:
         lines.append(f"divergences: {len(report.findings)} distinct")
         for index, finding in enumerate(report.findings, start=1):
             lines += _finding_lines(index, finding)
+        if len({finding.signature for finding in report.findings}) < len(report.findings):
+            lines += wrapped(
+                "entries with the same kind of difference stay separate because their minimized "
+                "inputs differ; they can be one defect that is reached in more than one way, "
+                "such as two spellings of an option"
+            )
         lines.append("")
     if report.not_reproduced:
         lines += [
