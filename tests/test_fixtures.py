@@ -119,12 +119,19 @@ def test_an_example_in_the_spec_reaches_a_combination_that_generation_missed(
             reference, candidate, spec=spec, only_seeds=True, use_help=False, run=RUN
         )
 
-    assert grade(base / manifest["spec"]).agrees  # no example defines a name twice
+    # The listing example prints names in an order that varies from run to run; whether
+    # two runs show that is chance, so this test leaves the example out.
+    text = (base / manifest["spec"]).read_text()
+    listing = text[text.index('[[example]]\nargs = ["--list-vars"]') :]
+    assert listing.count("[[example]]") == 1
+    plain = tmp_path / "plain.toml"
+    plain.write_text(text.replace(listing, ""))
+    assert grade(plain).agrees  # no example defines a name twice
     spec = tmp_path / "spec.toml"
     example = (
         '[[example]]\nargs = ["-D", "name=Ann", "-D", "name=Bob"]\nstdin = "Dear {{name}},\\n"\n'
     )
-    spec.write_text((base / manifest["spec"]).read_text() + "\n" + example)
+    spec.write_text(plain.read_text() + "\n" + example)
     report = grade(spec)
     assert not report.agrees and len(report.findings) == 1
     finding = report.findings[0]
