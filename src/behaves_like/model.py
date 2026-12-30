@@ -44,22 +44,27 @@ def bytes_of(text: str) -> bytes:
     return text.encode("utf-8", "surrogateescape")
 
 
+_ESCAPES = {"\n": "\\n", "\t": "\\t", "\r": "\\r", "\\": "\\\\", '"': '\\"'}
+
+
 def show(data: bytes, limit: int = 200) -> str:
-    """Human-readable rendering of bytes for reports (never raises, never emits raw controls)."""
-    clipped = data[:limit]
-    text = clipped.decode("utf-8", "backslashreplace")
+    """Rendering of bytes for reports: printable, and readable back without ambiguity.
+
+    Printable characters stand for themselves.  A backslash and a double quote are escaped,
+    so the result can stand between double quotes; newline, tab and carriage return are
+    written as in most programming languages.  Everything else that a reader or a terminal
+    would not show as a visible character (control characters, bytes that are not valid
+    UTF-8, no-break and zero-width spaces, line separators) is written as the two hex digits
+    of each of its bytes.
+    """
     out = []
-    for ch in text:
-        if ch == "\n":
-            out.append("\\n")
-        elif ch == "\t":
-            out.append("\\t")
-        elif ch == "\r":
-            out.append("\\r")
-        elif ord(ch) < 0x20 or ord(ch) == 0x7F:
-            out.append(f"\\x{ord(ch):02x}")
+    for char in data[:limit].decode("utf-8", "surrogateescape"):
+        if char in _ESCAPES:
+            out.append(_ESCAPES[char])
+        elif char.isprintable():
+            out.append(char)
         else:
-            out.append(ch)
+            out.extend(f"\\x{byte:02x}" for byte in char.encode("utf-8", "surrogateescape"))
     rendered = "".join(out)
     if len(data) > limit:
         rendered += f"... ({len(data)} bytes)"

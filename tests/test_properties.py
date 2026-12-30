@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import random
+import re
 
 from hypothesis import assume, given, settings
 from hypothesis import strategies as st
@@ -11,7 +12,7 @@ from hypothesis import strategies as st
 from behaves_like.comparison import classify_text, compare_observations
 from behaves_like.fingerprint import fingerprint, output_shape
 from behaves_like.masking import learn_masks
-from behaves_like.model import Case, FileChange, FileState, Observation
+from behaves_like.model import Case, FileChange, FileState, Observation, show
 from behaves_like.score import score_outcomes
 
 LINE = st.text(alphabet=st.characters(blacklist_characters="\n", blacklist_categories=["Cs"]))
@@ -183,3 +184,45 @@ def test_fixing_an_input_never_lowers_a_score(
     assert after.cases.value > before.cases.value
     assert after.classes.total == before.classes.total
     assert 0 <= before.classes.low <= before.classes.value <= before.classes.high <= 1
+
+
+def unshow(text: str) -> bytes:
+    """The bytes that :func:`show` rendered, read back from the rendering."""
+    out = bytearray()
+    index = 0
+    while index < len(text):
+        char = text[index]
+        if char != "\\":
+            out += char.encode("utf-8")
+            index += 1
+        elif text[index + 1] == "x":
+            out.append(int(text[index + 2 : index + 4], 16))
+            index += 4
+        else:
+            out += {"n": b"\n", "t": b"\t", "r": b"\r", "\\": b"\\", '"': b'"'}[text[index + 1]]
+            index += 2
+    return bytes(out)
+
+
+@given(st.one_of(st.binary(max_size=60), st.text(max_size=40).map(lambda t: t.encode("utf-8"))))
+def test_shown_bytes_can_be_read_back_and_are_printable(data: bytes) -> None:
+    shown = show(data)
+    assert unshow(shown) == data
+    assert shown.isprintable()
+    assert re.fullmatch(r'(?:[^"\\]|\\.)*', shown)  # no quote or backslash on its own
+
+
+def test_a_reproducer_is_shown_without_ambiguity() -> None:
+    assert show(b"a\\nb") == "a\\\\nb" and show(b"a\nb") == "a\\nb"
+    assert show(b'say "hi"') == 'say \\"hi\\"'
+    assert show(b"\x1b[31m\x00\x7f") == "\\x1b[31m\\x00\\x7f"
+    assert show(b"\xff\xfe") == "\\xff\\xfe"
+    # characters that a terminal or a reader cannot see are shown as their bytes
+    assert (
+        show("a\u00a0b\u200b\u2028\u009b".encode())
+        == "a\\xc2\\xa0b\\xe2\\x80\\x8b\\xe2\\x80\\xa8\\xc2\\x9b"
+    )
+    assert show("café 日本".encode()) == "café 日本"
+    assert show(b"x" * 300, 10) == "xxxxxxxxxx... (300 bytes)"
+    case = Case(args=('a"b',), stdin=b'{"k": "v\\n"}\n')
+    assert case.describe() == 'args=["a\\"b"] stdin="{\\"k\\": \\"v\\\\n\\"}\\n"'

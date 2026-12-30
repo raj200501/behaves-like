@@ -57,6 +57,16 @@ is valid UTF-8; suites and reports hold such data in base64. Reports and class n
 always printable text: a byte that is not part of valid UTF-8 is shown as `\xNN`, and in a
 class fingerprint as `?`.
 
+**A reproducer in the text report can be read back without ambiguity.** Content is shown
+between double quotes with backslash and double quote escaped, newline, tab and carriage
+return as `\n`, `\t` and `\r`, and every character that a reader or a terminal would not
+show as a visible character (control characters, invalid UTF-8, no-break and zero-width
+spaces, line separators) as the `\xNN` of its bytes. An earlier revision left the backslash
+alone, so the two characters backslash and `n` looked like a newline, and it passed
+characters such as U+009B through to the terminal. `tests/test_properties.py` reads
+generated content back from its rendering. The JSON report holds the exact bytes in any
+case.
+
 ## Behavior classes
 
 The reference is opaque, so the tool needs its own notion of "a kind of behavior". A
