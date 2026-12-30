@@ -163,14 +163,31 @@ def test_a_candidate_that_hangs_is_a_divergence_with_a_small_reproducer(tmp_path
     reference = script(tmp_path, "echo.py", echo)
     candidate = script(tmp_path, "hangs.py", hangs)
     seeds = seeds_in(tmp_path, b"ab\n", b"a z b\n")
-    run = RunConfig(timeout=0.4)
-    suite = api.explore(reference, seeds=seeds, only_seeds=True, use_help=False, run=run)
-    report = api.grade(suite, candidate, reference=reference, per_signature=1)
-    assert not report.agrees and report.score.cases.agree == 1
-    finding = report.findings[0]
-    assert finding.signature.startswith("status:exit:0->timeout")
-    assert finding.case == Case(stdin=b"z") and finding.one_minimal
-    assert finding.actual.status == "timeout"
+
+    def check(limit: float) -> None:
+        run = RunConfig(timeout=limit)
+        suite = api.explore(reference, seeds=seeds, only_seeds=True, use_help=False, run=run)
+        report = api.grade(suite, candidate, reference=reference, per_signature=1)
+        assert not report.agrees and report.score.cases.agree == 1
+        finding = report.findings[0]
+        assert finding.signature.startswith("status:exit:0->timeout")
+        assert finding.case == Case(stdin=b"z") and finding.one_minimal
+        assert finding.actual.status == "timeout"
+
+    # The limit also applies to the runs that are meant to finish, and every run that hangs
+    # costs the whole limit, so it is short: 0.4 s for a program that takes a few hundredths
+    # of a second.  On a machine too busy for that at this moment a run that should finish
+    # is cut off and the result is another one.  The check is then repeated with four and
+    # sixteen times the limit; a real defect fails all three, and only that fails the test.
+    failure = None
+    for limit in (0.4, 1.6, 6.4):
+        try:
+            check(limit)
+            return
+        except AssertionError as error:
+            failure = error
+    assert failure is not None
+    raise failure
 
 
 def test_a_candidate_whose_output_varies_is_reported_as_such(tmp_path: Path) -> None:
