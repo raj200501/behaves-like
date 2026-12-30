@@ -2,7 +2,7 @@ behaves-like 0.1.0
 reference: /usr/bin/printf
 candidate: dash -c 'printf "$@"' dash
 
-inputs: 300 (300 scored, 0 flaky)   behavior classes: 143   runs: 811 reference, 457 candidate
+inputs: 300 (300 scored, 0 flaky)   behavior classes: 143   runs: 807 reference, 451 candidate
 new classes per 100 inputs: 59, 48, 36
 masks learned from reference runs: none (reference output was stable)
 

@@ -205,3 +205,20 @@ def test_an_operand_keeps_the_characters_the_failure_needs() -> None:
 
     result = minimize_case(Case(("-k", "77", "Zed")), fails)
     assert result.case == Case(("-k", "7", "Z")) and result.one_minimal
+
+
+def test_leftover_punctuation_is_normalized_too() -> None:
+    def fails(case: Case) -> bool:  # any input that does not end in a newline
+        return bool(case.stdin) and not case.stdin.endswith(b"\n")
+
+    results = [minimize_case(Case(stdin=data), fails) for data in (b"x\n?", b"one\ntwo!", b"\x01")]
+    assert [r.case for r in results] == [Case(stdin=b"a")] * 3
+    assert all(r.one_minimal for r in results)
+
+
+def test_punctuation_the_failure_needs_stays() -> None:
+    def fails(case: Case) -> bool:
+        return case.stdin.count(b",") >= 2 and b";" in case.stdin
+
+    result = minimize_case(Case(stdin=b"x,y,z;w\n"), fails)
+    assert result.case == Case(stdin=b",,;") and result.one_minimal

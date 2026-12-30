@@ -18,10 +18,11 @@ file called ``in2.txt`` holding ``3``, the other ``in1.txt`` holding ``m``.  At 
 the reproducer is therefore *normalized*, each step again only if the failure stays: an
 input file that an argument names is renamed to ``a``, ``b``, ... (keeping its extension if
 the failure needs it), and every letter and digit of stdin, of the file contents and of the
-operands becomes ``a`` (a digit that cannot becomes ``0``).  Normalization never adds a
-unit, and another round of removal passes follows it, so the result is one-minimal in its
-final form.  Arguments that start with ``-`` are left as they are: they are option names,
-and another letter there is another option.
+operands becomes ``a`` (a digit that cannot becomes ``0``); in short content, punctuation
+and other characters that the failure does not need become ``a`` as well.  Normalization
+never adds a unit, and another round of removal passes follows it, so the result is
+one-minimal in its final form.  Arguments that start with ``-`` are left as they are: they
+are option names, and another letter there is another option.
 
 The failure predicate is supplied by the caller; for divergences it is "the candidate still
 diverges from the reference with the same signature", so shrinking cannot drift from one
@@ -205,15 +206,22 @@ class _Shrinker:
         return case
 
     def _plain(self, text: str, rebuild: Callable[[str], Case]) -> str:
-        """Letters and digits of ``text`` replaced by "a" (a digit else by "0") where possible."""
+        """``text`` with its characters replaced by "a" where the failure allows it.
+
+        First all letters and digits at once, which keeps the punctuation that gives content
+        its structure.  Then, for short text, every remaining character that is not white
+        space on its own: a digit becomes "a" or else "0", anything else becomes "a".
+        """
         plain = "".join("a" if char.isalnum() else char for char in text)
-        if plain == text or self.check(rebuild(plain)):
-            return plain
+        if plain != text and self.check(rebuild(plain)):
+            text = plain
         if len(text) > NORMALIZE_LIMIT:
             return text
         chars = list(text)
         for index, char in enumerate(text):
-            for simple in ("a", "0") if char.isdigit() else ("a",) if char.isalpha() else ():
+            if char == "a" or char.isspace():
+                continue
+            for simple in ("a", "0") if char.isdigit() else ("a",):
                 trial = [*chars[:index], simple, *chars[index + 1 :]]
                 if char == simple or self.check(rebuild("".join(trial))):
                     chars = trial
