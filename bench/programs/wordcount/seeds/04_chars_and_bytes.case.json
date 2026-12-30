@@ -1,0 +1,7 @@
+{
+  "args": [
+    "-m",
+    "-c"
+  ],
+  "stdin": "café naïve\n日本語 text 😀\n"
+}

@@ -1,0 +1,1 @@
+{"args": ["-o", "sorted.txt", "in.txt", "more.txt"], "stdin": "", "files": {"in.txt": "delta\nalpha\n", "more.txt": "charlie\nbravo"}}

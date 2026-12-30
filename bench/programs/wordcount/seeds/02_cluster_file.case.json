@@ -1,0 +1,9 @@
+{
+  "args": [
+    "-lw",
+    "notes.txt"
+  ],
+  "files": {
+    "notes.txt": "buy milk\ncall the bank at 9\n\nwater the plants\n"
+  }
+}

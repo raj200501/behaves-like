@@ -1,0 +1,10 @@
+{
+  "args": [
+    "poem.txt",
+    "list.txt"
+  ],
+  "files": {
+    "poem.txt": "roses are red\nviolets are blue\n",
+    "list.txt": "apples\nbread\ncheese, 2 kinds\n"
+  }
+}

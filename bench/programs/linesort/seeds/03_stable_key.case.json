@@ -1,0 +1,1 @@
+{"args": ["-s", "-k", "1"], "stdin": "b 2\na 9\nb 1\na 3\n", "files": {}}

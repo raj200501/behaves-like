@@ -1,0 +1,15 @@
+{
+  "args": [
+    "--lines",
+    "--total",
+    "never",
+    "a.txt",
+    "-",
+    "b.txt"
+  ],
+  "stdin": "from standard input\nsecond line\nthird line\n",
+  "files": {
+    "a.txt": "one\ntwo\n",
+    "b.txt": "only one line here\n"
+  }
+}

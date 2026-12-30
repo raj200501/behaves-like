@@ -1,0 +1,1 @@
+{"args": ["--stats", "-r"], "stdin": "one\ntwo\nthree\n", "files": {}}

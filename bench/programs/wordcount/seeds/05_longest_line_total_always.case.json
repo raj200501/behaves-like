@@ -1,0 +1,11 @@
+{
+  "args": [
+    "-w",
+    "-L",
+    "--total=always",
+    "report.txt"
+  ],
+  "files": {
+    "report.txt": "Summary\n\tindented line with a tab\nshort\n"
+  }
+}

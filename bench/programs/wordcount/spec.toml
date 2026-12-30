@@ -1,0 +1,79 @@
+version = 1
+
+[stdin]
+format = "text"
+
+[[flag]]
+names = ["-l", "--lines"]
+
+[[flag]]
+names = ["-w", "--words"]
+
+[[flag]]
+names = ["-m", "--chars"]
+
+[[flag]]
+names = ["-c", "--bytes"]
+
+[[flag]]
+names = ["-L", "--max-line-length"]
+
+[[flag]]
+names = ["--total"]
+value = "choice"
+choices = ["auto", "always", "never"]
+
+[[positional]]
+name = "FILE"
+value = "file"
+format = "text"
+min = 0
+max = 3
+
+[tokens]
+words = [
+    "the",
+    "quick",
+    "brown",
+    "fox",
+    "a",
+    "I",
+    "Lorem",
+    "ipsum",
+    "word",
+    "count",
+    "UPPER",
+    "snake_case",
+    "hello,",
+    "world!",
+    "don't",
+    "e-mail",
+    "42",
+    "-7",
+    "3.5",
+    "0",
+    "1000000",
+    "-",
+    "--",
+    "caf\u00E9",
+    "na\u00EFve",
+    "\u00FCber",
+    "\u65E5\u672C\u8A9E",
+    "\U0001F600",
+    "two words",
+    "  wide   gaps  ",
+    "tab\tseparated",
+    "carriage\rreturn",
+    "form\ffeed",
+    "10\u00A0km",
+    "em\u2003space",
+    "supercalifragilisticexpialidocious",
+]
+
+[[example]]
+args = ["-w"]
+stdin = "one two  three\n\tfour\n"
+
+[[example]]
+args = ["-c", "--total=always", "data.txt"]
+files = { "data.txt" = "alpha beta\ngamma\n" }
