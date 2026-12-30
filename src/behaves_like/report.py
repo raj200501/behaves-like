@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import textwrap
 from typing import TYPE_CHECKING
 from xml.sax.saxutils import escape, quoteattr
 
@@ -64,15 +65,30 @@ def _finding_lines(index: int, finding: Finding) -> list[str]:
     return lines
 
 
+WIDTH = 88  # the sentences of the text report are wrapped to this width
+
+
+def wrapped(text: str, indent: str = "  ") -> list[str]:
+    """A sentence of the report as lines of at most WIDTH characters, later lines indented.
+
+    Only the tool's own sentences are wrapped.  Lines that show data (a reproducer, an
+    observation, a mask) are printed whole: a break inside them would change what they say.
+    """
+    lines = textwrap.wrap(
+        text, width=WIDTH, subsequent_indent=indent, break_long_words=False, break_on_hyphens=False
+    )
+    return lines or [text]
+
+
 def _mask_lines(masks: list[tuple[str, Mask]], limit: int = 12) -> list[str]:
     """The mask report: one entry per distinct mask with the classes or inputs it applies to."""
     groups: dict[tuple[str, str, str, int | None], list[tuple[str, Mask]]] = {}
     for scope, mask in masks:
         groups.setdefault((mask.kind, mask.stream, mask.shape, mask.line), []).append((scope, mask))
-    lines = [
+    lines = wrapped(
         f"masks learned from reference runs: {len(groups)} "
         "(<type> is masked; {type} is any value of that type, compared as is)"
-    ]
+    )
     for members in list(groups.values())[:limit]:
         scopes = [scope for scope, _ in members]
         more = f" and {len(scopes) - 6} more" if len(scopes) > 6 else ""
@@ -92,7 +108,7 @@ def render_text(report: Report) -> str:
         f"candidate: {report.candidate}",
         "",
         f"inputs: {len(report.results)} ({len(report.scored)} scored, {flaky} flaky)   "
-        f"behavior classes: {len(suite.classes)}   "
+        f"behavior classes: {len(suite.classes)}",
         f"runs: {report.reference_runs} reference, {report.candidate_runs} candidate",
         "new classes per 100 inputs: " + ", ".join(str(n) for n in report.saturation()),
     ]
@@ -103,7 +119,8 @@ def render_text(report: Report) -> str:
         lines += _mask_lines(masks)
     else:
         lines.append("masks learned from reference runs: none (reference output was stable)")
-    lines += [f"note: {note}" for note in suite.notes]
+    for note in suite.notes:
+        lines += wrapped(f"note: {note}", "      ")
     unscored = [c for c in suite.cases if c.flaky]
     if unscored:
         lines.append(f"flaky inputs (excluded from the score): {len(unscored)}")
@@ -128,9 +145,10 @@ def render_text(report: Report) -> str:
     if score.perfect and score.classes.total:
         bound = zero_failure_bound(score.classes.total, score.confidence)
         noun = "class" if score.classes.total == 1 else "classes"
-        lines.append(
+        lines += wrapped(
             f"  no disagreement seen; with {score.classes.total} {noun} that is compatible "
-            f"with up to {bound:.1%} of classes disagreeing ({percent}% bound)"
+            f"with up to {bound:.1%} of classes disagreeing ({percent}% bound)",
+            "  ",
         )
     lines.append("")
     if report.findings:
@@ -145,7 +163,7 @@ def render_text(report: Report) -> str:
             "",
         ]
     if not report.graded:
-        lines.append(f"result: NOT GRADED, {not_graded(report)}")
+        lines += wrapped(f"result: NOT GRADED, {not_graded(report)}")
     elif not score.perfect:
         lines.append("result: DIVERGES")
     else:

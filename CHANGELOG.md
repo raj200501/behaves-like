@@ -38,6 +38,8 @@ All notable changes to this project are recorded here. The format follows
   identical to what the commands produce, the commands and options it names in step with
   the parser, and the keys of `docs/SCHEMA.md` in step with the files the tool writes.
 - Help text for every argument of every command.
+- The sentences of the text report are wrapped at 88 columns; lines that show data (a
+  command, a reproducer, an observation, a mask) are printed whole.
 - A results figure, `bench/results/detection.svg`, drawn from the committed results by
   `python3 -m behaves_like.figure`; a test fails when the figure is stale.
 - Property tests run the same examples on every machine; a randomized run prints the seed

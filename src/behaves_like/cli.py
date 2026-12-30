@@ -18,7 +18,7 @@ from behaves_like import __version__, api
 from behaves_like.comparison import STDERR_MODES
 from behaves_like.exploration import STRATEGIES
 from behaves_like.model import Case, RunConfig
-from behaves_like.report import FORMATS, not_graded, render
+from behaves_like.report import FORMATS, not_graded, render, wrapped
 from behaves_like.suite import Suite
 
 EXIT_AGREE, EXIT_DIVERGE, EXIT_ERROR = 0, 1, 2
@@ -387,7 +387,7 @@ def _cmd_explore(args: argparse.Namespace) -> int:
     for scope, mask in masks[:20]:
         print(f"  {scope}: {mask.describe()}")
     for note in suite.notes:
-        print(f"note: {note}")
+        print("\n".join(wrapped(f"note: {note}", "      ")))
     print(f"wrote {args.out}")
     return EXIT_AGREE
 

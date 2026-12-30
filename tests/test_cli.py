@@ -422,10 +422,14 @@ def test_a_single_class_is_not_called_classes(
     code, out, _ = run(
         capsys, *base, "--seeds", seeds, "--only-seeds", "--no-help", "--no-out", *FAST
     )
-    assert code == 0 and "behavior classes: 1 " in out
-    assert "with 1 class that is compatible with up to 95.0% of classes disagreeing" in out
+    assert code == 0 and "behavior classes: 1\n" in out
+    sentence = "with 1 class that is compatible with up to 95.0% of classes disagreeing"
+    assert sentence in " ".join(out.split())  # the sentence is wrapped in the report
     code, out, _ = run(capsys, *base, "--budget", "12", "--no-out", *FAST)
-    assert code == 0 and " classes that is compatible with up to " in out
+    assert code == 0 and " classes that is compatible with up to " in " ".join(out.split())
+    # the tool's own sentences are wrapped; the two command lines are data and stay whole
+    sentences = [x for x in out.splitlines() if not x.startswith(("reference:", "candidate:"))]
+    assert all(len(line) <= 88 for line in sentences)
 
 
 SUITE_SCHEMA = "behaves-like/suite/1"

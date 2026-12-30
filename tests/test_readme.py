@@ -72,6 +72,20 @@ def test_the_figure_shown_is_the_committed_one_and_its_command_is_given() -> Non
     assert command in README
 
 
+def test_code_blocks_fit_the_width_at_which_the_repository_page_cuts_them_off() -> None:
+    documents = [ROOT / "README.md", ROOT / "CONTRIBUTING.md", ROOT / "CHANGELOG.md"]
+    documents += sorted((ROOT / "docs").glob("*.md")) + sorted((ROOT / "examples").glob("*.md"))
+    too_wide = []
+    for document in documents:
+        fenced = False
+        for number, line in enumerate(document.read_text().splitlines(), start=1):
+            if line.startswith("```"):
+                fenced = not fenced
+            elif fenced and len(line) > 88:
+                too_wide.append(f"{document.relative_to(ROOT)}:{number} ({len(line)} characters)")
+    assert not too_wide
+
+
 def test_python_example_runs(checkout: Path, capsys: pytest.CaptureFixture[str]) -> None:
     (source,) = re.findall(r"```python\n(.*?)\n```", README, re.DOTALL)
     scope: dict[str, object] = {}

@@ -168,14 +168,16 @@ behaves-like 0.1.0
 reference: python3 bench/programs/wordcount/reference.py
 candidate: python3 bench/programs/wordcount/variants/v6_counts_unterminated_line.py
 
-inputs: 8 (8 scored, 0 flaky)   behavior classes: 8   runs: 16 reference, 8 candidate
+inputs: 8 (8 scored, 0 flaky)   behavior classes: 8
+runs: 16 reference, 8 candidate
 new classes per 100 inputs: 8
 masks learned from reference runs: none (reference output was stable)
 
 score
   classes agreeing: 8/8 = 1.000  (95% bootstrap interval 1.000-1.000)
   inputs agreeing:  8/8 = 1.000  (95% bootstrap interval 1.000-1.000)
-  no disagreement seen; with 8 classes that is compatible with up to 31.2% of classes disagreeing (95% bound)
+  no disagreement seen; with 8 classes that is compatible with up to 31.2% of classes
+  disagreeing (95% bound)
 
 result: AGREES on every behavior class exercised
 ```
@@ -200,10 +202,13 @@ behaves-like 0.1.0
 reference: python3 bench/programs/wordcount/reference.py
 candidate: python3 bench/programs/wordcount/variants/v6_counts_unterminated_line.py
 
-inputs: 80 (80 scored, 0 flaky)   behavior classes: 33   runs: 247 reference, 139 candidate
+inputs: 80 (80 scored, 0 flaky)   behavior classes: 33
+runs: 247 reference, 139 candidate
 new classes per 100 inputs: 33
 masks learned from reference runs: none (reference output was stable)
-note: confirmation: 3 input(s) on which the candidate differed only in values or line order were run again on the reference (9 run(s)); for 0 of them the reference itself varies there
+note: confirmation: 3 input(s) on which the candidate differed only in values or line
+      order were run again on the reference (9 run(s)); for 0 of them the reference
+      itself varies there
 
 score
   classes agreeing: 30/33 = 0.909  (95% bootstrap interval 0.788-1.000)
@@ -237,15 +242,18 @@ behaves-like 0.1.0
 reference: python3 bench/programs/wordcount/reference.py
 candidate: python3 bench/programs/wordcount/equivalents/e1_whole_input_bytes.py
 
-inputs: 1 (1 scored, 0 flaky)   behavior classes: 1   runs: 0 reference, 1 candidate
+inputs: 1 (1 scored, 0 flaky)   behavior classes: 1
+runs: 0 reference, 1 candidate
 new classes per 100 inputs: 1
 masks learned from reference runs: none (reference output was stable)
-note: regression suite: 1 reproducer(s) found against python3 bench/programs/wordcount/variants/v6_counts_unterminated_line.py
+note: regression suite: 1 reproducer(s) found against python3
+      bench/programs/wordcount/variants/v6_counts_unterminated_line.py
 
 score
   classes agreeing: 1/1 = 1.000  (95% bootstrap interval 1.000-1.000)
   inputs agreeing:  1/1 = 1.000  (95% bootstrap interval 1.000-1.000)
-  no disagreement seen; with 1 class that is compatible with up to 95.0% of classes disagreeing (95% bound)
+  no disagreement seen; with 1 class that is compatible with up to 95.0% of classes
+  disagreeing (95% bound)
 
 result: AGREES on every behavior class exercised
 ```
