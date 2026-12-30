@@ -82,3 +82,30 @@ def test_witnesses_diverge_and_equivalents_agree(path: Path, tmp_path: Path) -> 
         )
         problems = [f"{f.case.describe()}: {f.divergence.describe()}" for f in report.findings]
         assert report.agrees, f"{candidate['id']} diverges: {problems}"
+
+
+def test_an_example_in_the_spec_reaches_a_combination_that_generation_missed(
+    tmp_path: Path,
+) -> None:
+    """The remedy the README names for the planted divergences that no benchmark run found."""
+    base = PROGRAMS / "tmpl"
+    manifest = load(base / "manifest.json")
+    variant = next(c for c in manifest["candidates"] if c["id"] == "v3-first-define-wins")
+    reference, candidate = command(base, manifest["reference"]), command(base, variant["path"])
+
+    def grade(spec: Path) -> api.Report:
+        return api.compare(
+            reference, candidate, spec=spec, only_seeds=True, use_help=False, run=RUN
+        )
+
+    assert grade(base / manifest["spec"]).agrees  # no example defines a name twice
+    spec = tmp_path / "spec.toml"
+    example = (
+        '[[example]]\nargs = ["-D", "name=Ann", "-D", "name=Bob"]\nstdin = "Dear {{name}},\\n"\n'
+    )
+    spec.write_text((base / manifest["spec"]).read_text() + "\n" + example)
+    report = grade(spec)
+    assert not report.agrees and len(report.findings) == 1
+    finding = report.findings[0]
+    assert finding.signature == "stdout:content" and finding.one_minimal
+    assert finding.case.args.count("-D") == 2  # both definitions are needed
