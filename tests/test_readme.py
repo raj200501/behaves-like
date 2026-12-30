@@ -120,6 +120,16 @@ def test_relative_links_and_anchors_in_the_markdown_files_resolve() -> None:
     assert not broken
 
 
+def test_every_number_in_the_technical_report_is_in_the_committed_results() -> None:
+    paper = (ROOT / "docs" / "PAPER.md").read_text()
+    body, references = paper.split("\n## References\n", 1)
+    results = (RESULTS / "results.md").read_text()
+    numbers = set(re.findall(r"\d+\.\d+|\d{2,}", body))
+    assert len(numbers) > 20
+    assert not sorted(number for number in numbers if number not in results)
+    assert len(re.findall(r"^\d\. ", references, re.M)) == len(set(re.findall(r"\[(\d)\]", body)))
+
+
 def test_python_example_runs(checkout: Path, capsys: pytest.CaptureFixture[str]) -> None:
     (source,) = re.findall(r"```python\n(.*?)\n```", README, re.DOTALL)
     scope: dict[str, object] = {}

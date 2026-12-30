@@ -184,7 +184,9 @@ gives a prefix of the inputs of a larger one. A run that is limited by time (`--
 gives a prefix whose length depends on the speed of the machine; the suite and the report
 record the time limit, and the input budget as null, so that such a suite is recognizable.
 (The command line used to pass a budget of one million inputs along with a time limit, and
-that number appeared in the report as if it had been asked for.)
+that number appeared in the report as if it had been asked for.) The limit ends generation
+only after the first input has run: a suite without inputs cannot be graded, so a machine
+too slow for the limit gets a small suite and not an empty one.
 
 ## Nondeterminism: measured, typed, reported
 
@@ -402,4 +404,8 @@ inputs reached. A saturation curve that is still rising says the budget was too 
 - No built-in isolation of candidates (see above).
 - No interactive programs: standard input is a file, there is no terminal.
 - No comparison of timing, memory use or other resources.
+- No masking of a program's own name. Masks come from variation between runs of the
+  reference, and its name does not vary there, so a candidate under another file name that
+  prints its name differs from the reference in that place. Learning both names from the
+  two commands is on the roadmap in the README; until then the limitation is stated there.
 - No inspection of the programs' code in any form.

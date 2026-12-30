@@ -634,6 +634,12 @@ the evaluation protocol.
 - Candidates run with the permissions of the user. Writes to `HOME` and `TMPDIR` are
   redirected and listed; a write to another absolute path is neither prevented nor
   detected. Run untrusted candidates inside a container or a virtual machine.
+- A program's own name is compared like any other output. A candidate under another file
+  name differs from the reference wherever both print their name, as programs that use
+  `argparse` do in the usage line of `--help` and of error messages, although it behaves
+  the same. A candidate with the reference's file name in another directory is not
+  affected. `--stderr presence` hides the difference in error messages only, together with
+  real differences in them.
 - Only variation that shows within a session is measured. Output that depends on the date
   or the hour does not vary between two runs a second apart; a suite replayed later then
   reports that line as a divergence. A duration printed with few digits can come out equal
@@ -670,6 +676,9 @@ the evaluation protocol.
 
 Not done in this version:
 
+- The program's own name as measured variation: learn both names from the two commands
+  and mask the name where each program prints its own in the same place, with a note in
+  the report and an option to turn it off.
 - Isolation of candidate runs (namespaces or containers) instead of relying on the caller.
 - Control of the clock seen by the programs, to measure output that changes with the date.
 - Varying environment variables and locale as part of the input.
@@ -684,6 +693,8 @@ Not done in this version:
 - [docs/METHOD.md](docs/METHOD.md): definitions, procedure, statistics, evaluation protocol
 - [docs/SPEC.md](docs/SPEC.md): the spec file format
 - [docs/SCHEMA.md](docs/SCHEMA.md): the JSON report and suite formats
+- [docs/PAPER.md](docs/PAPER.md): a short technical report: problem, method, evaluation,
+  limitations, related work
 - [examples/README.md](examples/README.md): the offline demo and the comparison of
   installed programs
 - [CONTRIBUTING.md](CONTRIBUTING.md): development setup and checks
@@ -698,6 +709,10 @@ mypy --strict src
 pytest
 behaves-like bench --smoke --out bench-smoke
 ```
+
+The tests run the same examples on every machine. `pytest -m hypothesis
+--hypothesis-profile=randomized` tries the property tests on new examples and prints the
+seed that repeats the run; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
