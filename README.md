@@ -219,7 +219,7 @@ note: regression suite: 1 reproducer(s) found against python3 bench/programs/wor
 score
   classes agreeing: 1/1 = 1.000  (95% bootstrap interval 1.000-1.000)
   inputs agreeing:  1/1 = 1.000  (95% bootstrap interval 1.000-1.000)
-  no disagreement seen; with 1 classes that is compatible with up to 95.0% of classes disagreeing (95% bound)
+  no disagreement seen; with 1 class that is compatible with up to 95.0% of classes disagreeing (95% bound)
 
 result: AGREES on every behavior class exercised
 ```

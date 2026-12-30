@@ -127,8 +127,9 @@ def render_text(report: Report) -> str:
         lines.append("score: none (no input was scored)")
     if score.perfect and score.classes.total:
         bound = zero_failure_bound(score.classes.total, score.confidence)
+        noun = "class" if score.classes.total == 1 else "classes"
         lines.append(
-            f"  no disagreement seen; with {score.classes.total} classes that is compatible "
+            f"  no disagreement seen; with {score.classes.total} {noun} that is compatible "
             f"with up to {bound:.1%} of classes disagreeing ({percent}% bound)"
         )
     lines.append("")

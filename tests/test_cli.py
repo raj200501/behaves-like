@@ -387,6 +387,22 @@ def test_no_mask_compares_raw_output(capsys: pytest.CaptureFixture[str], tmp_pat
     assert code == 1 and "result: DIVERGES" in out and "[1] stdout:content" in out
 
 
+def test_a_single_class_is_not_called_classes(
+    capsys: pytest.CaptureFixture[str], reference_cmd: str, tmp_path: Path
+) -> None:
+    seeds = tmp_path / "seeds"
+    seeds.mkdir()
+    (seeds / "a.txt").write_text("one\n")
+    base = ("compare", "--reference", reference_cmd, "--candidate", reference_cmd)
+    code, out, _ = run(
+        capsys, *base, "--seeds", seeds, "--only-seeds", "--no-help", "--no-out", *FAST
+    )
+    assert code == 0 and "behavior classes: 1 " in out
+    assert "with 1 class that is compatible with up to 95.0% of classes disagreeing" in out
+    code, out, _ = run(capsys, *base, "--budget", "12", "--no-out", *FAST)
+    assert code == 0 and " classes that is compatible with up to " in out
+
+
 SUITE_SCHEMA = "behaves-like/suite/1"
 STORED_CASE = {
     "id": "c1",
