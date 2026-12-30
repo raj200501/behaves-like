@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -132,6 +133,22 @@ def test_spec_file_is_read_completely(tmp_path: Path) -> None:
     assert (positional.value.kind, positional.value.format) == ("file", "csv")
     assert grammar.words == ("alpha", "beta") and grammar.env == (("SHOUT_COLOR", "never"),)
     assert grammar.seeds == (Case(("-n", "in.csv"), b"x;y\n", (("in.csv", b"a,b\n1,2\n"),)),)
+
+
+def test_the_documented_example_and_every_fixture_spec_load(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parent.parent
+    (source,) = re.findall(r"```toml\n(.*?)\n```", (root / "docs" / "SPEC.md").read_text(), re.S)
+    documented = load_spec(write(tmp_path, source))
+    long_names = [flag.names[-1] for flag in documented.flags]
+    assert long_names == ["--reverse", "--key", "--separator", "--total", "--output"]
+    assert documented.env == (("LINESORT_COLUMNS", "80"),) and len(documented.seeds) == 2
+    assert documented.lines == ("apple 10", "Apple 9")
+    specs = sorted(root.glob("bench/programs/*/spec.toml")) + sorted(root.glob("examples/*/*.toml"))
+    assert len(specs) >= 9
+    for path in specs:
+        grammar = load_spec(path)
+        assert grammar.flags or grammar.positionals, path
+        assert grammar.seeds, f"{path}: a spec in this repository comes with examples"
 
 
 def test_json_spec_is_equivalent_to_toml(tmp_path: Path) -> None:

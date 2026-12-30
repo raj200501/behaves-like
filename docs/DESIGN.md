@@ -319,8 +319,8 @@ it), and every letter and digit of standard input, of the file contents and of t
 operands becomes `a`, or `0` for a digit that cannot become a letter. In content of at
 most 32 characters, punctuation and other characters that are not white space are replaced
 too, one at a time, so that a file containing `!` and one containing `?` end up the same.
-Another round of removal passes follows, so one-minimality holds for the final form. Arguments that start
-with `-` are not touched: another letter there is another option.
+Another round of removal passes follows, so one-minimality holds for the final form.
+Arguments that start with `-` are not touched: another letter there is another option.
 
 **An argument may shrink to the empty string.** An earlier revision kept at least one
 character of every argument. Comparing the installed `printf` implementations showed the

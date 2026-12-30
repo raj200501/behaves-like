@@ -106,7 +106,7 @@ def test_digits_inside_a_word_do_not_split_it() -> None:
     st.binary(max_size=200),
     st.binary(max_size=200),
     st.integers(0, 3),
-    st.sampled_from(["/tmp/bl-a-k3x9q2", "/var/tmp/claude/bl-bb-0_zz81"]),
+    st.sampled_from(["/tmp/bl-a-k3x9q2", "/var/tmp/work/bl-bb-0_zz81"]),
 )
 def test_fingerprint_is_total_and_ignores_the_root(
     out: bytes, err: bytes, code: int, root: str

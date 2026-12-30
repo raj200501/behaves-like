@@ -315,6 +315,22 @@ def test_a_suite_without_inputs_is_not_graded(
     assert [p.attrib["name"] for p in root.iter("property")] == ["reference", "candidate"]
 
 
+def test_the_same_seed_gives_the_same_report(
+    capsys: pytest.CaptureFixture[str], reference_cmd: str, divergent_cmd: str, seeds_dir: Path
+) -> None:
+    base = ("compare", "--reference", reference_cmd, "--candidate", divergent_cmd)
+    options = ("--seeds", seeds_dir, "--budget", "50", "--no-out", "--format", "json", *FAST)
+    reports = []
+    for seed in ("7", "7", "8"):
+        code, out, _ = run(capsys, *base, *options, "--seed", seed)
+        report = json.loads(out)
+        assert code == 1 and report.pop("elapsed_seconds") >= 0
+        reports.append(report)
+    assert reports[0] == reports[1]
+    assert reports[0]["config"]["seed"] == 7 and reports[2]["config"]["seed"] == 8
+    assert reports[0]["classes"] != reports[2]["classes"]
+
+
 def test_a_time_budget_is_recorded_as_one(
     capsys: pytest.CaptureFixture[str], reference_cmd: str, tmp_path: Path
 ) -> None:
@@ -335,6 +351,40 @@ def test_a_time_budget_is_recorded_as_one(
     code, out, _ = run(capsys, *base, "--budget", "12", "--no-out", "--format", "json", *FAST)
     config = json.loads(out)["config"]
     assert config["budget"] == 12 and "time_limit" not in config
+
+
+def test_the_random_strategy_is_selectable_and_recorded(
+    capsys: pytest.CaptureFixture[str], reference_cmd: str, divergent_cmd: str, seeds_dir: Path
+) -> None:
+    base = ("compare", "--reference", reference_cmd, "--candidate", divergent_cmd)
+    options = ("--seeds", seeds_dir, "--budget", "80", "--no-out", "--format", "json", *FAST)
+    code, out, _ = run(capsys, *base, *options, "--strategy", "random")
+    report = json.loads(out)
+    assert code == 1 and report["config"]["strategy"] == "random"
+    assert report["strength"]["inputs"] == 80 and report["findings"]
+
+
+PID_PROGRAM = """
+import os, sys
+sys.stdout.write(f"worker {os.getpid()}\\n" + sys.stdin.read().upper())
+"""
+
+
+def test_no_mask_compares_raw_output(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+    """A reference that prints its process id: equal to itself under the learned mask only."""
+    program = tmp_path / "pid.py"
+    program.write_text(PID_PROGRAM)
+    command = f"{sys.executable} {program}"
+    seeds = tmp_path / "seeds"
+    seeds.mkdir()
+    (seeds / "a.txt").write_text("one\ntwo\n")
+    base = ("compare", "--reference", command, "--candidate", command, "--seeds", seeds)
+    options = ("--only-seeds", "--no-help", "--no-out", *FAST)
+    code, out, _ = run(capsys, *base, *options)
+    assert code == 0 and "result: AGREES" in out
+    assert "number in stdout: 'worker <number>'" in out
+    code, out, _ = run(capsys, *base, *options, "--no-mask")
+    assert code == 1 and "result: DIVERGES" in out and "[1] stdout:content" in out
 
 
 SUITE_SCHEMA = "behaves-like/suite/1"
