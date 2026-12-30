@@ -105,6 +105,8 @@ def test_bench_measures_a_fixture_directory(
         assert finding["candidate"] == "v1-numbers-before-reversing" and finding["one_minimal"]
         assert finding["size"] <= finding["original_size"]
     assert "| strategy | 25 | 40 |" in printed and "Run time:" in printed
+    assert "| flag-handling | 1 | " in printed and "in each run (all programs)" in printed
+    assert program["minimization"]["runs"] > 0 or not program["reproducers"]
 
 
 def test_bench_smoke_mode_is_small_and_skips_minimization(
@@ -209,6 +211,14 @@ def test_summary_of_fixed_records() -> None:
     assert summary["classes"] == {
         "novelty": {"10": 4.0, "20": 6.0},
         "random": {"10": 4.0, "20": 5.0},
+    }
+    assert summary["detection_by_category"] == {
+        "novelty": {"edge-case": {"variants": 3, "detected": 0.5}},
+        "random": {"edge-case": {"variants": 3, "detected": 0.3333}},
+    }
+    assert summary["detection_per_run"] == {
+        "novelty": [0.6667, 0.3333],
+        "random": [0.3333, 0.3333],
     }
     assert summary["variants"] == {
         "total": 3,

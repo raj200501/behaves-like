@@ -66,7 +66,8 @@ def _evaluate_candidate(
     raw_failing = sum(
         1
         for r in results
-        if compare_observations(r.case.expected, r.actual, masking=False) is not None
+        if not r.case.flaky
+        and compare_observations(r.case.expected, r.actual, masking=False) is not None
     )
     # what a replay without the reference reports: the suite's own masks, no confirmation runs
     unconfirmed = sum(
@@ -94,7 +95,7 @@ def _evaluate_candidate(
         "failing_inputs": len(failing),
         "failing_inputs_unmasked": raw_failing,
         "failing_inputs_unconfirmed": unconfirmed,
-        "confirmation_runs": report.reference_runs - suite.reference_runs,
+        "confirmation_runs": report.confirmation_runs,
         "budgets": per_budget,
     }
 
@@ -144,22 +145,15 @@ def _evaluate_program(
                 "candidates": candidates,
             }
         )
-    reproducers = []
+    reproducers: list[dict[str, Any]] = []
     minimizing = {"seconds": 0.0, "runs": 0}
     if minimize:
-        suite = suites[0][0]  # novelty, seed 0
-        started = time.monotonic()
-        for candidate in manifest["candidates"]:
-            if candidate["truth"] != "divergent":
-                continue
-            report = grade(
-                suite,
-                _command(directory / candidate["path"]),
-                reference=reference,
-                jobs=jobs,
-                per_signature=1,
-            )
-            reproducers += [
+        first = suites[0][0]  # novelty, seed 0
+
+        def shrink(candidate: dict[str, Any]) -> tuple[list[dict[str, Any]], float, int]:
+            command = _command(directory / candidate["path"])
+            report = grade(first, command, reference=reference, per_signature=1)
+            found = [
                 {
                     "candidate": candidate["id"],
                     "signature": f.signature,
@@ -171,9 +165,15 @@ def _evaluate_program(
                 }
                 for f in report.findings
             ]
-            minimizing["runs"] += report.candidate_runs + report.reference_runs
-            minimizing["runs"] -= len(suite.cases) + suite.reference_runs
-        minimizing["seconds"] = round(time.monotonic() - started, 1)
+            return found, report.minimization_seconds, report.minimization_runs
+
+        divergent = [c for c in manifest["candidates"] if c["truth"] == "divergent"]
+        with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
+            for found, seconds, spent in pool.map(shrink, divergent):
+                reproducers += found
+                minimizing["seconds"] += seconds
+                minimizing["runs"] += spent
+        minimizing["seconds"] = round(minimizing["seconds"], 1)
     return {
         "name": manifest["name"],
         "candidates": {
@@ -216,6 +216,31 @@ def summarize(programs: list[dict[str, Any]], budgets: list[int]) -> dict[str, A
             }
             for level in (1, 2, 3)
         }
+        summary.setdefault("detection_by_category", {})[strategy] = {
+            category: {
+                "variants": len({c["id"] for c in divergent if c["category"] == category}),
+                "detected": _mean(
+                    [
+                        1.0 if c["first_failure"] is not None else 0.0
+                        for c in divergent
+                        if c["category"] == category
+                    ]
+                ),
+            }
+            for category in sorted({c["category"] for c in divergent})
+        }
+        summary.setdefault("detection_per_run", {})[strategy] = [
+            _mean(
+                [
+                    1.0 if c["first_failure"] is not None else 0.0
+                    for r in runs
+                    if r["seed"] == seed
+                    for c in r["candidates"]
+                    if c["truth"] == "divergent"
+                ]
+            )
+            for seed in sorted({r["seed"] for r in runs})
+        ]
         summary["classes"][strategy] = {
             str(b): _mean([float(r["classes"][str(b)]) for r in runs]) for b in budgets
         }
@@ -418,10 +443,27 @@ def render_markdown(result: dict[str, Any]) -> str:
     for strategy in STRATEGIES:
         row = [_fmt(summary["classes"][strategy][b]) for b in budgets]
         lines.append(f"| {strategy} | " + " | ".join(row) + " |")
+    categories = summary["detection_by_category"]
+    lines += [
+        "",
+        f"Detected at budget {budgets[-1]}, by category of the planted divergence:",
+        "",
+        "| category | variants | " + " | ".join(STRATEGIES) + " |",
+        "|---|---|" + "---|" * len(STRATEGIES),
+    ]
+    for category, entry in categories[STRATEGIES[0]].items():
+        row = [_fmt(categories[strategy][category]["detected"]) for strategy in STRATEGIES]
+        lines.append(f"| {category} | {entry['variants']} | " + " | ".join(row) + " |")
+    spread = "; ".join(
+        f"{strategy} " + ", ".join(_fmt(v) for v in summary["detection_per_run"][strategy])
+        for strategy in STRATEGIES
+    )
     variants = summary["variants"]
     first, second = STRATEGIES
     missed = ", ".join(variants["never_detected"]) or "none"
     lines += [
+        "",
+        f"Detection at budget {budgets[-1]} in each run (all programs): {spread}.",
         "",
         f"Of {variants['total']} planted divergences, {variants['always_detected']} were "
         f"detected in every run of both strategies; {variants[first + '_more']} were detected "
@@ -500,10 +542,11 @@ def render_markdown(result: dict[str, Any]) -> str:
     lines += [
         "",
         f"Run time: {timing['program_runs']} program runs for exploration and grading "
-        f"(exploration {timing['explore_seconds']} s, grading {timing['replay_seconds']} s, "
-        f"summed over concurrent tasks; {_fmt(timing['runs_per_second'])} runs per second), "
-        f"{timing['minimize_runs']} more for minimization ({timing['minimize_seconds']} s); "
-        f"whole benchmark {result['elapsed_seconds']} s wall clock with {config['jobs']} jobs.",
+        f"(exploration {timing['explore_seconds']} s, grading {timing['replay_seconds']} s; "
+        f"{_fmt(timing['runs_per_second'])} runs per second), {timing['minimize_runs']} more "
+        f"for minimization ({timing['minimize_seconds']} s). The seconds are summed over "
+        f"tasks that ran {config['jobs']} at a time; the whole benchmark took "
+        f"{result['elapsed_seconds']} s of wall-clock time.",
     ]
     return "\n".join(lines) + "\n"
 
