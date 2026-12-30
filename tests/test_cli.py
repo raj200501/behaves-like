@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import subprocess
 import sys
@@ -11,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from behaves_like import __version__
-from behaves_like.cli import main
+from behaves_like.cli import build_parser, main
 
 FAST = ["--clock-wait", "0", "--timeout", "3"]
 
@@ -20,6 +21,16 @@ def run(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str, str]:
     code = main([str(arg) for arg in argv])
     captured = capsys.readouterr()
     return code, captured.out, captured.err
+
+
+def test_every_argument_of_every_command_has_help_text() -> None:
+    parser = build_parser()
+    actions = parser._subparsers._group_actions  # type: ignore[union-attr]
+    commands = next(a for a in actions if isinstance(a, argparse._SubParsersAction)).choices
+    assert list(commands) == ["compare", "explore", "replay", "minimize", "bench"]
+    for name, command in commands.items():
+        for action in command._actions:
+            assert action.help, f"{name}: {action.option_strings or action.dest} has no help"
 
 
 def test_version_and_module_entry_point() -> None:

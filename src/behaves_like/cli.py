@@ -154,6 +154,13 @@ def _grading_options(parser: argparse.ArgumentParser) -> None:
     )
 
 
+REFERENCE_HELP = (
+    'the reference command as one string, for example "python3 ref.py"; '
+    "what it does is the specification"
+)
+CANDIDATE_HELP = "the candidate command as one string; it is run on the same inputs"
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="behaves-like",
@@ -164,8 +171,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
     compare = sub.add_parser("compare", help="generate inputs, compare candidate with reference")
-    compare.add_argument("--reference", required=True, metavar="CMD")
-    compare.add_argument("--candidate", required=True, metavar="CMD")
+    compare.add_argument("--reference", required=True, metavar="CMD", help=REFERENCE_HELP)
+    compare.add_argument("--candidate", required=True, metavar="CMD", help=CANDIDATE_HELP)
     _generation_options(compare)
     _grading_options(compare)
     _run_options(compare)
@@ -183,7 +190,7 @@ def build_parser() -> argparse.ArgumentParser:
     compare.add_argument("--no-out", action="store_true", help="write no files")
 
     explore = sub.add_parser("explore", help="learn grammar, masks and classes; write a suite")
-    explore.add_argument("--reference", required=True, metavar="CMD")
+    explore.add_argument("--reference", required=True, metavar="CMD", help=REFERENCE_HELP)
     _generation_options(explore)
     _run_options(explore)
     explore.add_argument(
@@ -196,12 +203,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     replay = sub.add_parser("replay", help="re-run a saved suite against a candidate")
-    replay.add_argument("suite", type=Path, metavar="SUITE")
-    replay.add_argument("--candidate", required=True, metavar="CMD")
+    replay.add_argument(
+        "suite", type=Path, metavar="SUITE", help="suite file written by explore or compare"
+    )
+    replay.add_argument("--candidate", required=True, metavar="CMD", help=CANDIDATE_HELP)
     replay.add_argument(
         "--reference",
         metavar="CMD",
-        help="when given, divergences are minimized against this reference",
+        help="when given, a difference in values only is checked against further runs of "
+        "this reference, and divergences are minimized",
     )
     _grading_options(replay)
 
@@ -212,16 +222,28 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="CASE",
         help='JSON file: {"args": [...], "stdin": "...", "files": {...}}',
     )
-    minimize.add_argument("--reference", required=True, metavar="CMD")
-    minimize.add_argument("--candidate", required=True, metavar="CMD")
-    minimize.add_argument("--stderr", choices=STDERR_MODES, default="exact")
+    minimize.add_argument("--reference", required=True, metavar="CMD", help=REFERENCE_HELP)
+    minimize.add_argument("--candidate", required=True, metavar="CMD", help=CANDIDATE_HELP)
+    minimize.add_argument(
+        "--stderr",
+        choices=STDERR_MODES,
+        default="exact",
+        help="how stderr is compared (default: exact)",
+    )
     minimize.add_argument(
         "-o", "--out", type=Path, metavar="FILE", help="write the minimized case here as JSON"
     )
     _run_options(minimize)
 
     bench = sub.add_parser("bench", help="run the evaluation on the fixture programs")
-    bench.add_argument("--programs", type=Path, default=Path("bench/programs"), metavar="DIR")
+    bench.add_argument(
+        "--programs",
+        type=Path,
+        default=Path("bench/programs"),
+        metavar="DIR",
+        help="directory of fixture programs, one subdirectory with a manifest.json each "
+        "(default: bench/programs)",
+    )
     bench.add_argument(
         "--only",
         action="append",
@@ -243,11 +265,23 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="K",
         help="independent runs (seeds) per strategy (default: 3)",
     )
-    bench.add_argument("--jobs", type=_positive_int, default=3, metavar="N")
+    bench.add_argument(
+        "--jobs",
+        type=_positive_int,
+        default=3,
+        metavar="N",
+        help="suites, candidate runs and minimizations in parallel (default: 3)",
+    )
     bench.add_argument(
         "--smoke", action="store_true", help="small fast run: budget 60, one seed, no minimization"
     )
-    bench.add_argument("--out", type=Path, default=Path("bench/results"), metavar="DIR")
+    bench.add_argument(
+        "--out",
+        type=Path,
+        default=Path("bench/results"),
+        metavar="DIR",
+        help="directory for results.json and results.md (default: bench/results)",
+    )
     return parser
 
 
