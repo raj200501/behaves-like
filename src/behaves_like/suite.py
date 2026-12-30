@@ -9,6 +9,7 @@ no timestamps or machine-specific paths, so the same seed and budget produce the
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -141,9 +142,15 @@ class Suite:
                 notes=[str(n) for n in data.get("notes", [])],
                 reference_runs=int(data.get("reference_runs", 0)),
             )
+            # What grading reads later must be usable now: the stored limits and
+            # environment, the wait between clock-sensitive runs, every mask pattern.
+            suite.run_config()
+            float(suite.config.get("clock_wait", 0.0))
+            for _, mask in suite.all_masks():
+                re.compile(mask.pattern)
         except KeyError as exc:
             raise ValueError(f"malformed suite: missing key {exc}") from exc
-        except (TypeError, AttributeError, ValueError) as exc:
+        except (TypeError, AttributeError, ValueError, re.error) as exc:
             raise ValueError(f"malformed suite: {exc}") from exc
         defined = {behavior.id for behavior in suite.classes}
         for case in suite.cases:

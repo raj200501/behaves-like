@@ -410,6 +410,12 @@ STORED_CASE = {
     "input": {"args": []},
     "expected": {"exit_code": 0, "stdout": "", "stderr": "", "files": []},
 }
+# a class whose mask holds a pattern that is not a regular expression
+BAD_MASK = {
+    "id": "k9",
+    "fingerprint": "exit:0",
+    "masks": [{"kind": "number", "stream": "stdout", "pattern": "("}],
+}
 
 
 @pytest.mark.parametrize(
@@ -420,6 +426,11 @@ STORED_CASE = {
         ({"schema": SUITE_SCHEMA, "cases": [STORED_CASE], "classes": []}, "class k9"),
         ({"schema": SUITE_SCHEMA, "cases": [{**STORED_CASE, "input": {"args": "a"}}]}, "args"),
         ({"schema": "something/else", "cases": []}, "not a behaves-like suite"),
+        ({"schema": SUITE_SCHEMA, "cases": [STORED_CASE], "classes": [BAD_MASK]}, "malformed"),
+        ({"schema": SUITE_SCHEMA, "cases": [], "config": {"run": 5}}, "malformed suite"),
+        ({"schema": SUITE_SCHEMA, "cases": [], "config": {"run": {"timeout": []}}}, "malformed"),
+        ({"schema": SUITE_SCHEMA, "cases": [], "config": {"run": {"env": "x"}}}, "malformed"),
+        ({"schema": SUITE_SCHEMA, "cases": [], "config": {"clock_wait": "soon"}}, "malformed"),
         ([1, 2], "not a behaves-like suite"),
     ],
 )

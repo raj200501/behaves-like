@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import copy
 import json
+import random
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -220,3 +222,50 @@ def test_reported_run_counts_are_the_runs_that_happened(tmp_path: Path) -> None:
         "confirmation": 0,
         "minimization": report.minimization_runs,
     }
+
+
+def _places(node: object, prefix: tuple[object, ...] = ()) -> list[tuple[object, ...]]:
+    """Every position in a JSON document, as the keys and indexes that lead to it."""
+    found = [prefix] if prefix else []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            found += _places(value, (*prefix, key))
+    elif isinstance(node, list):
+        for index, value in enumerate(node):
+            found += _places(value, (*prefix, index))
+    return found
+
+
+def test_a_damaged_suite_is_rejected_when_loaded_or_can_be_graded(tmp_path: Path) -> None:
+    """Whatever a hand-edited suite holds, the error names the suite; grading never crashes."""
+    command = script(tmp_path, "upper.py", "import sys; print(sys.stdin.read().upper(), end='')")
+    seeds = seeds_in(tmp_path, b"one\ntwo\n", b"")
+    suite = api.explore(command, seeds=seeds, only_seeds=True, use_help=False, run=RUN)
+    document = suite.to_json()
+    mask = {"kind": "number", "stream": "stdout", "pattern": r"(?P<v0>\d+) lines", "evidence": []}
+    document["classes"][0]["masks"] = [mask]
+    assert Suite.from_json(document).all_masks()
+    places = _places(document)
+    values = [None, 0, -1, 2.5, "", "x", "(", [], {}, [1], {"a": 1}, True, ["a", 2], 10**30]
+    rng = random.Random(7)
+    rejected = graded = 0
+    for _ in range(150):
+        damaged = copy.deepcopy(document)
+        *path, last = rng.choice(places)
+        node = damaged
+        for key in path:
+            node = node[key]
+        if isinstance(node, dict) and rng.random() < 0.2:
+            del node[last]
+        else:
+            node[last] = rng.choice(values)
+        try:
+            loaded = Suite.from_json(damaged)
+        except ValueError:
+            rejected += 1
+            continue
+        report = api.grade(loaded, command, minimize=False)
+        assert render(report, "text") and render(report, "junit")
+        json.loads(render(report, "json"))
+        graded += 1
+    assert rejected > 20 and graded > 20

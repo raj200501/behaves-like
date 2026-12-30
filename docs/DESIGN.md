@@ -294,8 +294,11 @@ that read the exit status, so a defect of the tool must never look like a verdic
 exception that the command line does not expect is printed with its traceback and ends
 with status 2; an earlier revision left it to the interpreter, whose status for an
 uncaught exception is 1. Suite files are checked when they are loaded (required keys,
-types, every input's class defined), so a truncated or hand-edited suite is reported as
-such, with the file name, instead of failing somewhere in the middle of a replay.
+types, every input's class defined, run limits and environment usable, every mask pattern
+a regular expression), so a truncated or hand-edited suite is reported as such, with the
+file name, instead of failing somewhere in the middle of a replay. A test damages a real
+suite in one place at a time and requires that it is either rejected on loading or can be
+graded.
 
 **The candidate is run once per input.** Its nondeterminism is not measured; a candidate
 whose output varies where the reference's does not is simply wrong on the runs where it
