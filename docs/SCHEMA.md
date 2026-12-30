@@ -72,6 +72,7 @@ of that stream are compared as a multiset.
 | `tool_version` | string | version of behaves-like that wrote the report |
 | `reference`, `candidate` | string | the two commands |
 | `agrees` | boolean | true when the candidate agreed on every behavior class; the process exit status is 0 exactly then |
+| `graded` | boolean | false when no input could be scored (the reference disagreed with itself on every input). There is no verdict then: `agrees` is false and the exit status is 2 |
 | `config` | object | `seed`, `budget`, `strategy`, `clock_wait`, `run` (limits and extra environment), `stderr` (comparison mode), `masking` |
 | `score` | object | see below |
 | `strength` | object | how much the suite exercised: `inputs`, `scored_inputs`, `classes`, and `saturation` = `{"window": 100, "new_classes": [...]}`, the number of classes first reached in each successive window of 100 inputs |
@@ -79,6 +80,7 @@ of that stream are compared as a multiset.
 | `masks` | list | every mask in use, each with its `scope` |
 | `flaky` | list | inputs on which the reference disagreed with itself in a way no mask explains: `id`, `input`, `reasons`. They are not scored |
 | `findings` | list | distinct divergences, most frequent signature first (below) |
+| `not_reproduced` | integer | diverging inputs for which no finding is listed because the candidate agreed when both programs were run again during minimization; they still count against the score. A number above zero suggests that the candidate's own output varies between runs |
 | `notes` | list of strings | remarks about the exploration (clock perturbation, repeated runs, early stop) |
 | `runs` | object | number of program runs: `reference`, `candidate` |
 | `elapsed_seconds` | number | wall-clock time of the whole operation |

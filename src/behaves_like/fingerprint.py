@@ -10,6 +10,8 @@ the error-message feature replaces every value by a placeholder for its kind: ti
 paths, address-like tokens, numbers, words that contain digits, quoted text and words taken
 from the input.  The features are also insensitive to line order.  A value that changes from
 run to run therefore cannot move an input to another class or create a class of its own.
+A fingerprint is also always printable text: whatever bytes the program wrote, a character
+that is not printable (control characters, bytes that are not valid UTF-8) appears as ``?``.
 """
 
 from __future__ import annotations
@@ -23,7 +25,7 @@ from behaves_like.runner import canonical_root
 _TOKEN = re.compile(r"\w+|[^\w\s]")
 _QUOTED = re.compile(r"'[^'\n]*'|\"[^\"\n]*\"")
 _VALUE_LABEL = {"timestamp": "T", "path": "P", "address": "X", "number": "0"}
-_PLACEHOLDERS = ("@", "0", "Q", "T", "P", "X", "#")
+_PLACEHOLDERS = ("@", "0", "Q", "T", "P", "X", "#", "?")
 
 
 def _bucket(n: int) -> str:
@@ -64,6 +66,8 @@ def stderr_class(case: Case, stderr: bytes) -> str:
             token = "@"
         elif any(char.isdigit() for char in token):
             token = "#"
+        elif not token.isprintable():
+            token = "?"
         if not (out and out[-1] == token and token in _PLACEHOLDERS):
             out.append(token)
     label = " ".join(out)[:60]
@@ -152,7 +156,7 @@ def files_class(case: Case, obs: Observation) -> str:
 def fingerprint(case: Case, obs: Observation) -> str:
     """The behavior class of ``obs``: exit status, stderr class, stdout shape, files touched."""
     obs = canonical_root(obs)
-    return " | ".join(
+    label = " | ".join(
         [
             obs.status,
             "err: " + stderr_class(case, obs.stderr),
@@ -160,3 +164,4 @@ def fingerprint(case: Case, obs: Observation) -> str:
             "files: " + files_class(case, obs),
         ]
     )
+    return "".join(char if char.isprintable() else "?" for char in label)

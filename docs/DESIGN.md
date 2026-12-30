@@ -48,6 +48,15 @@ a standard-library-only package.
 **Files are compared with content and permission bits, not timestamps or ownership.** File
 content is kept up to a size limit; above it the content is cut and marked.
 
+**Output is compared up to the output limit.** Two programs that both exceed the limit and
+agree on the part before it are reported as agreeing; a difference further on is not seen.
+Raise `--max-output` when the programs legitimately print more than the default 1 MiB.
+
+**Bytes are kept as bytes.** Output is stored and compared byte for byte whether or not it
+is valid UTF-8; suites and reports hold such data in base64. Reports and class names are
+always printable text: a byte that is not part of valid UTF-8 is shown as `\xNN`, and in a
+class fingerprint as `?`.
+
 ## Behavior classes
 
 The reference is opaque, so the tool needs its own notion of "a kind of behavior". A
@@ -223,6 +232,18 @@ knowledge, not a guess. Each stream where it occurred is listed in the mask repo
 **Every mask is reported** with its template, scope and the differing values that justify
 it, in the text report and in the JSON report. `--no-mask` compares raw output; it exists
 to measure what masking buys.
+
+**No scored input means no verdict.** Flaky inputs are listed in the report and left out
+of the score. If that leaves nothing, the reference is not a usable oracle for these inputs
+and the tool says so: the result is `NOT GRADED`, `agrees` is false and the exit status is
+2. Reporting agreement on zero inputs, which an earlier revision did, would turn a broken
+reference into a perfect score.
+
+**The candidate is run once per input.** Its nondeterminism is not measured; a candidate
+whose output varies where the reference's does not is simply wrong on the runs where it
+differs. Such divergences often fail to reproduce when minimization runs both programs
+again. They still count against the score, but no reproducer is listed; the report states
+how many there were (`not_reproduced`).
 
 ## Comparison
 

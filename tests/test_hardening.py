@@ -1,0 +1,188 @@
+"""Awkward programs end to end: nothing here may crash the tool or produce a wrong verdict."""
+
+from __future__ import annotations
+
+import json
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import pytest
+
+from behaves_like import api
+from behaves_like.cli import main
+from behaves_like.fingerprint import fingerprint
+from behaves_like.model import Case, Observation, RunConfig
+from behaves_like.report import render
+from behaves_like.suite import Suite
+from conftest import script
+
+RUN = RunConfig(timeout=5.0)
+
+# The word printed depends on how often the program has run: no typed mask explains that.
+FLAKY = """
+import os, sys
+path = os.path.join(os.environ["COUNTER_DIR"], "runs")
+runs = int(open(path).read()) if os.path.exists(path) else 0
+with open(path, "w") as handle:
+    handle.write(str(runs + 1))
+sys.stdin.read()
+print(["alpha", "beta", "gamma", "delta"][runs % 4])
+"""
+
+BINARY = """
+import sys
+data = sys.stdin.buffer.read()
+sys.stdout.buffer.write(bytes(range(256)) + data[::-1] + b"\\xff\\xfe\\x00tail")
+sys.stderr.buffer.write(b"\\x80warn \\x01\\x1b[0m\\n")
+"""
+BINARY_OTHER = BINARY.replace(
+    'b"\\xff\\xfe\\x00tail"',
+    '(b"\\xff\\xfe\\x00tail" if b"q" not in data else b"\\xff\\xfe\\x01tail")',
+)
+
+
+def seeds_in(tmp_path: Path, *contents: bytes) -> Path:
+    seeds = tmp_path / "seeds"
+    seeds.mkdir()
+    for number, content in enumerate(contents, start=1):
+        (seeds / f"{number}.txt").write_bytes(content)
+    return seeds
+
+
+def flaky_reference(tmp_path: Path) -> tuple[str, RunConfig]:
+    counters = tmp_path / "counters"
+    counters.mkdir()
+    run = RunConfig(timeout=5.0, env=(("COUNTER_DIR", str(counters)),))
+    return script(tmp_path, "flaky.py", FLAKY), run
+
+
+def test_a_reference_that_is_flaky_everywhere_gives_no_verdict(tmp_path: Path) -> None:
+    reference, run = flaky_reference(tmp_path)
+    seeds = seeds_in(tmp_path, b"one\n", b"two\n")
+    report = api.compare(
+        reference, reference, seeds=seeds, only_seeds=True, use_help=False, run=run, clock_wait=0
+    )
+    assert len(report.results) == 2 and not report.scored
+    assert not report.graded and not report.agrees
+    text = render(report, "text")
+    assert "result: NOT GRADED" in text and "AGREES" not in text
+    assert "flaky inputs (excluded from the score): 2" in text
+    data = json.loads(render(report, "json"))
+    assert data["agrees"] is False and data["graded"] is False and len(data["flaky"]) == 2
+    junit = ET.fromstring(render(report, "junit"))
+    assert junit.get("errors") == "1" and junit.find("testcase/error") is not None
+
+
+def test_no_verdict_is_exit_status_two(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    reference, run = flaky_reference(tmp_path)
+    spec = tmp_path / "spec.toml"
+    counters = dict(run.env)["COUNTER_DIR"]
+    spec.write_text(f'version = 1\nhelp = false\n[env]\nCOUNTER_DIR = "{counters}"\n')
+    seeds = seeds_in(tmp_path, b"one\n")
+    argv = ["compare", "--reference", reference, "--candidate", reference, "--spec", str(spec)]
+    status = main([*argv, "--seeds", str(seeds), "--only-seeds", "--no-out", "--clock-wait", "0"])
+    captured = capsys.readouterr()
+    assert status == 2 and "NOT GRADED" in captured.out
+    assert "no input could be scored" in captured.err
+
+
+def test_some_flaky_inputs_are_listed_and_the_rest_is_graded(tmp_path: Path) -> None:
+    source = FLAKY.replace("runs % 4", "runs % 4 if 'flaky' in data else 0").replace(
+        "sys.stdin.read()", "data = sys.stdin.read()"
+    )
+    counters = tmp_path / "counters"
+    counters.mkdir()
+    run = RunConfig(timeout=5.0, env=(("COUNTER_DIR", str(counters)),))
+    reference = script(tmp_path, "partly.py", source)
+    seeds = seeds_in(tmp_path, b"steady\n", b"flaky\n")
+    report = api.compare(
+        reference, reference, seeds=seeds, only_seeds=True, use_help=False, run=run, clock_wait=0
+    )
+    assert report.graded and report.agrees and len(report.scored) == 1
+    text = render(report, "text")
+    assert "flaky inputs (excluded from the score): 1" in text
+    assert 'stdin="flaky\\n"' in text and "no typed mask explains" in text
+
+
+def test_fingerprints_are_printable_whatever_the_program_prints() -> None:
+    noisy = Observation(
+        exit_code=1, stdout=b"\x00\xff", stderr=b"\x80bad \x01\x1b[31m \xc3\xa9 \xed\xa0\x80\n"
+    )
+    label = fingerprint(Case(), noisy)
+    assert label.isprintable() and "bad" in label
+    label.encode("utf-8")  # no lone surrogates
+
+
+def test_binary_output_survives_the_whole_pipeline(tmp_path: Path) -> None:
+    reference = script(tmp_path, "binary.py", BINARY)
+    other = script(tmp_path, "binary_other.py", BINARY_OTHER)
+    seeds = seeds_in(tmp_path, b"plain\n", b"\xff\x00q\x01 tail\n", b"")
+    suite = api.explore(reference, seeds=seeds, only_seeds=True, use_help=False, run=RUN)
+    assert not any(case.flaky for case in suite.cases)
+    stored = Suite.from_json(json.loads(json.dumps(suite.to_json())))
+    assert [c.expected for c in stored.cases] == [c.expected for c in suite.cases]
+    assert stored.cases[1].expected.stdout.endswith(b"\x01q\x00\xff\xff\xfe\x00tail")
+    assert api.grade(stored, reference, reference=reference).agrees
+    report = api.grade(stored, other, reference=reference)
+    assert not report.agrees and len(report.findings) == 1
+    assert report.findings[0].case == Case(stdin=b"q") and report.findings[0].one_minimal
+    for fmt in ("text", "json", "junit"):
+        rendered = render(report, fmt)
+        rendered.encode("utf-8")
+        assert rendered.isprintable() or all(ch.isprintable() or ch in "\n\t" for ch in rendered)
+    ET.fromstring(render(report, "junit"))
+    regression = Suite.from_json(json.loads(json.dumps(report.regression_suite().to_json())))
+    assert not api.replay(regression, other).agrees and api.replay(regression, reference).agrees
+
+
+def test_output_beyond_the_cap_is_compared_up_to_the_cap(tmp_path: Path) -> None:
+    big = 'import sys\nsys.stdin.read()\nsys.stdout.write(%s"line\\n" * 60000 + "%s\\n")\n'
+    reference = script(tmp_path, "big.py", big % ("", "end"))
+    longer = script(tmp_path, "longer.py", big % ("", "END"))
+    early = script(tmp_path, "early.py", big % ('"LINE\\n" + ', "end"))
+    seeds = seeds_in(tmp_path, b"x\n")
+    capped = RunConfig(timeout=10.0, max_output=50_000)
+    suite = api.explore(reference, seeds=seeds, only_seeds=True, use_help=False, run=capped)
+    expected = suite.cases[0].expected
+    assert expected.status == "output-limit" and len(expected.stdout) == 50_000
+    assert len(json.dumps(suite.to_json())) < 200_000  # the stored output is the capped one
+    # a difference beyond the cap is not seen (a documented limit); one before it is
+    assert api.grade(suite, longer, reference=reference).agrees
+    report = api.grade(suite, early, reference=reference)
+    assert not report.agrees and report.findings[0].signature == "stdout:case"
+    whole = api.explore(reference, seeds=seeds, only_seeds=True, use_help=False, run=RUN)
+    assert whole.cases[0].expected.status == "exit:0"
+    assert not api.grade(whole, longer, reference=reference).agrees
+
+
+def test_a_candidate_that_hangs_is_a_divergence_with_a_small_reproducer(tmp_path: Path) -> None:
+    echo = "import sys, time\ndata = sys.stdin.read()\nsys.stdout.write(data.upper())\n"
+    hangs = echo.replace("sys.stdout", "if 'z' in data:\n    time.sleep(60)\nsys.stdout")
+    reference = script(tmp_path, "echo.py", echo)
+    candidate = script(tmp_path, "hangs.py", hangs)
+    seeds = seeds_in(tmp_path, b"ab\n", b"a z b\n")
+    run = RunConfig(timeout=0.4)
+    suite = api.explore(reference, seeds=seeds, only_seeds=True, use_help=False, run=run)
+    report = api.grade(suite, candidate, reference=reference, per_signature=1)
+    assert not report.agrees and report.score.cases.agree == 1
+    finding = report.findings[0]
+    assert finding.signature.startswith("status:exit:0->timeout")
+    assert finding.case == Case(stdin=b"z") and finding.one_minimal
+    assert finding.actual.status == "timeout"
+
+
+def test_a_candidate_whose_output_varies_is_reported_as_such(tmp_path: Path) -> None:
+    reference = script(tmp_path, "steady.py", "import sys\nsys.stdin.read()\nprint('alpha')\n")
+    candidate, run = flaky_reference(tmp_path)
+    seeds = seeds_in(tmp_path, b"one\n")
+    suite = api.explore(reference, seeds=seeds, only_seeds=True, use_help=False, run=run)
+    (tmp_path / "counters" / "runs").write_text("1")  # the candidate's next word is "beta"
+    report = api.grade(suite, candidate, reference=reference)
+    assert not report.agrees and report.score.cases.agree == 0
+    text = render(report, "text")
+    if report.findings:  # the minimization runs happened to disagree again
+        assert report.not_reproduced == 0
+    else:
+        assert report.not_reproduced == 1
+        assert "did not diverge again" in text and "result: DIVERGES" in text
+        assert json.loads(render(report, "json"))["not_reproduced"] == 1

@@ -86,11 +86,17 @@ class Report:
     elapsed: float = 0.0
     candidate_runs: int = 0
     reference_runs: int = 0  # exploration runs plus the runs spent on minimization
+    not_reproduced: int = 0  # diverging inputs that agreed when both programs were run again
+
+    @property
+    def graded(self) -> bool:
+        """False when no input could be scored, so that there is no verdict either way."""
+        return bool(self.scored)
 
     @property
     def agrees(self) -> bool:
         """True when the candidate agrees with the reference on every behavior class."""
-        return self.score.perfect
+        return self.graded and self.score.perfect
 
     @property
     def scored(self) -> list[CaseResult]:
@@ -141,6 +147,7 @@ class Report:
             "reference": self.reference,
             "candidate": self.candidate,
             "agrees": self.agrees,
+            "graded": self.graded,
             "config": {**self.suite.config, "stderr": self.stderr, "masking": self.masking},
             "score": self.score.to_json(),
             "strength": {
@@ -166,6 +173,7 @@ class Report:
                 if c.flaky
             ],
             "findings": [f.to_json() for f in self.findings],
+            "not_reproduced": self.not_reproduced,
             "notes": list(self.suite.notes),
             "runs": {"reference": self.reference_runs, "candidate": self.candidate_runs},
             "elapsed_seconds": round(self.elapsed, 3),
@@ -409,7 +417,8 @@ def grade(
                     ref_argv, cand_argv, signature, shared, run, stderr, masking
                 )
                 if not test(result.case.case):
-                    continue  # not reproducible on a fresh pair of runs: do not report it
+                    report.not_reproduced += 1  # agreed on a fresh pair of runs: no finding
+                    continue
                 shrunk: MinimizeResult = minimize_case(result.case.case, test, max_tests=max_tests)
                 expected, actual, found, masks = _reproduce(
                     ref_argv, cand_argv, shrunk.case, shared, run, stderr, masking, clock_wait
@@ -417,6 +426,7 @@ def grade(
                 report.candidate_runs += shrunk.tests + 2
                 report.reference_runs += 2 * shrunk.tests + 4
                 if found is None:
+                    report.not_reproduced += 1
                     continue
                 finding = Finding(
                     signature=signature,

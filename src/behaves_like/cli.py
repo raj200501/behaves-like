@@ -16,7 +16,7 @@ from behaves_like import __version__, api
 from behaves_like.comparison import STDERR_MODES
 from behaves_like.exploration import STRATEGIES
 from behaves_like.model import Case, RunConfig
-from behaves_like.report import FORMATS, render
+from behaves_like.report import FORMATS, NOT_GRADED, render
 from behaves_like.suite import Suite
 
 EXIT_AGREE, EXIT_DIVERGE, EXIT_ERROR = 0, 1, 2
@@ -233,6 +233,14 @@ def _load_case(path: Path) -> Case:
     return Case.from_json(data)
 
 
+def _verdict(report: api.Report) -> int:
+    """Exit status for a report: 0 agrees, 1 diverges, 2 when nothing could be graded."""
+    if not report.graded:
+        print(f"behaves-like: {NOT_GRADED}", file=sys.stderr)
+        return EXIT_ERROR
+    return EXIT_AGREE if report.agrees else EXIT_DIVERGE
+
+
 def _cmd_compare(args: argparse.Namespace) -> int:
     report = api.compare(
         args.reference,
@@ -264,7 +272,7 @@ def _cmd_compare(args: argparse.Namespace) -> int:
             report.regression_suite().save(out / "regression.suite.json")
             written.append("regression.suite.json")
         print(f"wrote {', '.join(written)} to {out}/", file=sys.stderr)
-    return EXIT_AGREE if report.agrees else EXIT_DIVERGE
+    return _verdict(report)
 
 
 def _cmd_explore(args: argparse.Namespace) -> int:
@@ -310,7 +318,7 @@ def _cmd_replay(args: argparse.Namespace) -> int:
         jobs=args.jobs,
     )
     sys.stdout.write(render(report, args.fmt))
-    return EXIT_AGREE if report.agrees else EXIT_DIVERGE
+    return _verdict(report)
 
 
 def _cmd_minimize(args: argparse.Namespace) -> int:

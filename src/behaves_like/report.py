@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from xml.sax.saxutils import escape, quoteattr
 
 from behaves_like import __version__
-from behaves_like.model import Observation, show
+from behaves_like.model import Observation, bytes_of, show
 from behaves_like.score import zero_failure_bound
 
 if TYPE_CHECKING:
@@ -15,6 +15,15 @@ if TYPE_CHECKING:
     from behaves_like.masking import Mask
 
 FORMATS = ("text", "json", "junit")
+NOT_GRADED = "no input could be scored: the reference disagreed with itself on every input"
+
+
+def _clean(text: str) -> str:
+    """``text`` without characters that cannot be written as UTF-8 (bytes that were not valid
+    UTF-8 in a program's output are held as lone surrogates); they are shown as ``\\xNN``."""
+    if text.isascii():
+        return text
+    return "".join(show(bytes_of(ch), 8) if "\ud800" <= ch <= "\udfff" else ch for ch in text)
 
 
 def _observation_line(obs: Observation) -> str:
@@ -87,6 +96,13 @@ def render_text(report: Report) -> str:
     else:
         lines.append("masks learned from reference runs: none (reference output was stable)")
     lines += [f"note: {note}" for note in suite.notes]
+    unscored = [c for c in suite.cases if c.flaky]
+    if unscored:
+        lines.append(f"flaky inputs (excluded from the score): {len(unscored)}")
+        for entry in unscored[:5]:
+            lines.append(f"  {entry.id} {entry.case.describe()}: {'; '.join(entry.flaky)}")
+        if len(unscored) > 5:
+            lines.append(f"  ... {len(unscored) - 5} more in the JSON report")
     percent = round(score.confidence * 100)
     lines += [
         "",
@@ -110,12 +126,19 @@ def render_text(report: Report) -> str:
         for index, finding in enumerate(report.findings, start=1):
             lines += _finding_lines(index, finding)
         lines.append("")
-        lines.append("result: DIVERGES")
+    if report.not_reproduced:
+        lines += [
+            f"{report.not_reproduced} diverging input(s) did not diverge again when both "
+            "programs were run once more: the candidate's own output may vary between runs",
+            "",
+        ]
+    if not report.graded:
+        lines.append(f"result: NOT GRADED, {NOT_GRADED}")
     elif not score.perfect:
-        lines.append("result: DIVERGES (divergences did not reproduce on re-run; see JSON report)")
+        lines.append("result: DIVERGES")
     else:
         lines.append("result: AGREES on every behavior class exercised")
-    return "\n".join(lines) + "\n"
+    return _clean("\n".join(lines) + "\n")
 
 
 def render_json(report: Report) -> str:
@@ -133,10 +156,11 @@ def render_junit(report: Report) -> str:
                 f"  {result.divergence.describe()}"
             )
     failures = len(by_class)
+    errors = 0 if report.graded else 1
     out = [
         '<?xml version="1.0" encoding="UTF-8"?>',
-        f'<testsuite name="behaves-like" tests="{len(report.suite.classes)}" '
-        f'failures="{failures}" errors="0" time="{report.elapsed:.3f}">',
+        f'<testsuite name="behaves-like" tests="{len(report.suite.classes) + errors}" '
+        f'failures="{failures}" errors="{errors}" time="{report.elapsed:.3f}">',
         "  <properties>",
         f'    <property name="reference" value={quoteattr(report.reference)}/>',
         f'    <property name="candidate" value={quoteattr(report.candidate)}/>',
@@ -155,8 +179,12 @@ def render_junit(report: Report) -> str:
         out.append(f'  <testcase classname="behaves-like" name={name}>')
         out.append(f"    <failure message={message}>{body}</failure>")
         out.append("  </testcase>")
+    if not report.graded:
+        out.append('  <testcase classname="behaves-like" name="verdict">')
+        out.append(f"    <error message={quoteattr(NOT_GRADED)}/>")
+        out.append("  </testcase>")
     out.append("</testsuite>")
-    text = "\n".join(out) + "\n"
+    text = _clean("\n".join(out) + "\n")
     return "".join(ch if ch in "\n\t" or ord(ch) >= 0x20 else "?" for ch in text)
 
 
