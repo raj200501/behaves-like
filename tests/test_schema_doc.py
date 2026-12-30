@@ -14,7 +14,7 @@ from behaves_like.cli import main
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = (ROOT / "docs" / "SCHEMA.md").read_text()
 OPTIONAL = ("present when", "present and true", "omitted when", "report only", "present only")
-FAST = ["--clock-wait", "0", "--timeout", "3"]
+FAST = ["--clock-wait", "0", "--timeout", "30"]  # see GENEROUS in conftest.py
 
 
 def rows(heading: str) -> dict[str, str]:

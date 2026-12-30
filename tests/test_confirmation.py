@@ -8,7 +8,7 @@ from behaves_like import api
 from behaves_like.masking import only_values_differ, runs_for_line_order
 from behaves_like.model import Observation, RunConfig
 from behaves_like.suite import Suite
-from conftest import script
+from conftest import GENEROUS, script
 
 # The elapsed time repeats in the first two runs of an input (the two runs of exploration)
 # and differs from the third run on; the line count never varies.
@@ -39,7 +39,7 @@ def explored(tmp_path: Path) -> tuple[str, Suite]:
     seeds.mkdir()
     (seeds / "1.txt").write_text("one\ntwo\n")
     reference = script(tmp_path, "reference.py", REFERENCE)
-    run = RunConfig(timeout=3.0, env=(("COUNTER_DIR", str(counters)),))
+    run = RunConfig(timeout=GENEROUS, env=(("COUNTER_DIR", str(counters)),))
     suite = api.explore(
         reference, seeds=seeds, only_seeds=True, use_help=False, run=run, clock_wait=0.0
     )
@@ -122,7 +122,7 @@ def test_line_order_of_a_short_output_is_confirmed_with_more_runs(tmp_path: Path
     seeds.mkdir()
     (seeds / "1.txt").write_text("x\n")
     reference = script(tmp_path, "pair.py", PAIR_REFERENCE)
-    run = RunConfig(timeout=3.0, env=(("COUNTER_DIR", str(counters)),))
+    run = RunConfig(timeout=GENEROUS, env=(("COUNTER_DIR", str(counters)),))
     suite = api.explore(
         reference, seeds=seeds, only_seeds=True, use_help=False, run=run, clock_wait=0.0
     )

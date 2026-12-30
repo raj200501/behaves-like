@@ -11,6 +11,7 @@ from hypothesis import strategies as st
 
 from behaves_like.model import Case, FileChange, FileState, Observation, RunConfig
 from behaves_like.runner import SCRATCH_TOKEN, canonical_root, resolve_command, run_case
+from conftest import GENEROUS
 
 PY = sys.executable
 
@@ -18,7 +19,7 @@ PY = sys.executable
 def run_py(code: str, case: Case | None = None, config: RunConfig | None = None) -> Observation:
     case = case or Case()
     full = Case(args=("-c", code, *case.args), stdin=case.stdin, files=case.files)
-    return run_case([PY], full, config or RunConfig(timeout=3.0, max_output=20_000))
+    return run_case([PY], full, config or RunConfig(timeout=GENEROUS, max_output=20_000))
 
 
 def test_observes_stdout_stderr_exit_and_stdin() -> None:

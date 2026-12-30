@@ -16,9 +16,9 @@ from behaves_like.fingerprint import fingerprint
 from behaves_like.model import Case, Observation, RunConfig
 from behaves_like.report import render
 from behaves_like.suite import Suite
-from conftest import script
+from conftest import GENEROUS, script
 
-RUN = RunConfig(timeout=5.0)
+RUN = RunConfig(timeout=GENEROUS)
 
 # The word printed depends on how often the program has run: no typed mask explains that.
 FLAKY = """
@@ -54,7 +54,7 @@ def seeds_in(tmp_path: Path, *contents: bytes) -> Path:
 def flaky_reference(tmp_path: Path) -> tuple[str, RunConfig]:
     counters = tmp_path / "counters"
     counters.mkdir()
-    run = RunConfig(timeout=5.0, env=(("COUNTER_DIR", str(counters)),))
+    run = RunConfig(timeout=GENEROUS, env=(("COUNTER_DIR", str(counters)),))
     return script(tmp_path, "flaky.py", FLAKY), run
 
 
@@ -94,7 +94,7 @@ def test_some_flaky_inputs_are_listed_and_the_rest_is_graded(tmp_path: Path) -> 
     )
     counters = tmp_path / "counters"
     counters.mkdir()
-    run = RunConfig(timeout=5.0, env=(("COUNTER_DIR", str(counters)),))
+    run = RunConfig(timeout=GENEROUS, env=(("COUNTER_DIR", str(counters)),))
     reference = script(tmp_path, "partly.py", source)
     seeds = seeds_in(tmp_path, b"steady\n", b"flaky\n")
     report = api.compare(
@@ -253,7 +253,7 @@ def test_reported_run_counts_are_the_runs_that_happened(tmp_path: Path) -> None:
     counts = tmp_path / "counts"
     counts.mkdir()
     program = script(tmp_path, "counting.py", COUNTING)
-    run = RunConfig(timeout=5.0, env=(("COUNT_DIR", str(counts)),))
+    run = RunConfig(timeout=GENEROUS, env=(("COUNT_DIR", str(counts)),))
     seeds = seeds_in(tmp_path, b"hello\n", b"a q b\n", b"quit now\n")
     reference, candidate = f"{program} reference", f"{program} candidate"
     report = api.compare(

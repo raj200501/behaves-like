@@ -14,7 +14,7 @@ import pytest
 from behaves_like import __version__
 from behaves_like.cli import build_parser, main
 
-FAST = ["--clock-wait", "0", "--timeout", "3"]
+FAST = ["--clock-wait", "0", "--timeout", "30"]  # see GENEROUS in conftest.py
 
 
 def run(capsys: pytest.CaptureFixture[str], *argv: str) -> tuple[int, str, str]:
@@ -158,7 +158,7 @@ def test_minimize_command(
     code, out, _ = run(
         capsys,
         *("minimize", case, "--reference", reference_cmd, "--candidate", divergent_cmd),
-        *("-o", shrunk, "--timeout", "3"),
+        *("-o", shrunk, "--timeout", "30"),
     )
     assert code == 1 and "stdout:content" in out
     minimal = json.loads(shrunk.read_text())

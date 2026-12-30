@@ -12,7 +12,7 @@ from behaves_like.discover import build_grammar
 from behaves_like.exploration import MIN_SHARE, ExploreConfig, explore_reference, mutation_share
 from behaves_like.model import RunConfig
 from behaves_like.suite import Suite
-from conftest import script
+from conftest import GENEROUS, script
 
 
 def explore(reference: str, fast: RunConfig, **options: object) -> Suite:
@@ -248,7 +248,7 @@ def test_agreeing_runs_are_repeated_when_another_class_shows_variation(
     seeds.mkdir()
     (seeds / "1.txt").write_text("steady\n")
     (seeds / "2.txt").write_text("varying\n")
-    run = RunConfig(timeout=3.0, env=(("COUNTER_DIR", str(counters)),))
+    run = RunConfig(timeout=GENEROUS, env=(("COUNTER_DIR", str(counters)),))
     suite = explore(reference, run, seeds=seeds, only_seeds=True, use_help=False)
     steady, varying = suite.cases
     assert steady.class_id != varying.class_id
@@ -286,7 +286,7 @@ def test_short_outputs_get_more_runs_when_line_order_varies_elsewhere(tmp_path: 
     seeds.mkdir()
     for number, word in enumerate(["many", "pair", "digits"], start=1):
         (seeds / f"{number}.txt").write_text(word + "\n")
-    run = RunConfig(timeout=3.0, env=(("COUNTER_DIR", str(counters)),))
+    run = RunConfig(timeout=GENEROUS, env=(("COUNTER_DIR", str(counters)),))
     suite = explore(reference, run, seeds=seeds, only_seeds=True, use_help=False)
     many, pair, digits = suite.cases
     assert len({many.class_id, pair.class_id, digits.class_id}) == 3

@@ -159,9 +159,16 @@ def seeds_dir(tmp_path: Path) -> Path:
     return directory
 
 
+# The limit for programs that are meant to finish.  A run of these small programs takes a
+# few hundredths of a second; the limit is hundreds of times that, so that only a program
+# that hangs reaches it and a busy machine does not.  Tests of the limit itself set their
+# own, short one.
+GENEROUS = 30.0
+
+
 @pytest.fixture
 def fast() -> RunConfig:
-    return RunConfig(timeout=3.0, max_output=20_000)
+    return RunConfig(timeout=GENEROUS, max_output=20_000)
 
 
 def script(tmp_path: Path, name: str, source: str) -> str:
