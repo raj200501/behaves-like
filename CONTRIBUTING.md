@@ -19,6 +19,18 @@ pytest
 behaves-like bench --smoke --out bench-smoke
 ```
 
+The property tests run the same examples on every machine. To try them on new examples,
+run them under the randomized profile, which prints the seed it used; the same seed
+repeats the run:
+
+```bash
+pytest -m hypothesis --hypothesis-profile=randomized
+pytest -m hypothesis --hypothesis-profile=randomized --hypothesis-seed=12345
+```
+
+CI runs this as a job of its own, so a property that fails on new examples shows up there
+with its seed and not as a failure of the deterministic test jobs.
+
 ## Ground rules
 
 - Runtime code uses the Python standard library only. Development tools go under the
@@ -32,6 +44,9 @@ behaves-like bench --smoke --out bench-smoke
   `behaves-like bench --budget 400 --runs 3` and update `bench/results/` and the README
   tables together. `tests/test_readme.py` fails when the quickstart output or the tables in
   the README differ from what the commands print and from the committed results.
+- A test must not be decided by the wall clock, by run-to-run variation of a program or
+  by chance. Make it deterministic, or bound its failure probability below one in a
+  million and write the arithmetic next to it.
 - Record design decisions and their trade-offs in `docs/DESIGN.md`.
 
 ## Adding a fixture program

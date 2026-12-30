@@ -2,13 +2,60 @@
 
 from __future__ import annotations
 
+import random
 import sys
 import textwrap
 from pathlib import Path
 
 import pytest
+from hypothesis import HealthCheck, settings
 
 from behaves_like.model import RunConfig
+
+# Hypothesis draws new examples on every run and derandomizes itself only where it detects a
+# CI system, so the same commit would be tested on other examples on a developer's machine
+# than on CI.  The default profile is therefore deterministic everywhere, and new examples
+# are drawn only on request: `pytest -m hypothesis --hypothesis-profile=randomized` prints
+# the seed it used, and `--hypothesis-seed=N` repeats that run.
+# Neither profile lets time decide a test: no deadline per example and no check of how long
+# generation takes, since a loaded machine is slow without the property being wrong.  There
+# is no example database either: a failure stored by an earlier run would be replayed on
+# that machine only.
+_UNTIMED = {"deadline": None, "database": None, "suppress_health_check": [HealthCheck.too_slow]}
+settings.register_profile("deterministic", derandomize=True, **_UNTIMED)  # type: ignore[arg-type]
+settings.register_profile("randomized", derandomize=False, print_blob=True, **_UNTIMED)  # type: ignore[arg-type]
+settings.load_profile("deterministic")
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_configure(config: pytest.Config) -> None:
+    """Give a randomized run a seed of its own, so that the run can name it."""
+    if (
+        config.getoption("hypothesis_profile", None) == "randomized"
+        and config.getoption("hypothesis_seed", None) is None
+    ):
+        config.option.hypothesis_seed = str(random.SystemRandom().randrange(2**32))
+
+
+def _seed_line(config: pytest.Config) -> str | None:
+    if config.getoption("hypothesis_profile", None) != "randomized":
+        return None
+    seed = config.getoption("hypothesis_seed", None)
+    again = f"--hypothesis-profile=randomized --hypothesis-seed={seed}"
+    return f"hypothesis seed: {seed} (repeat with {again})"
+
+
+def pytest_report_header(config: pytest.Config) -> str | None:
+    return _seed_line(config)
+
+
+def pytest_terminal_summary(
+    terminalreporter: pytest.TerminalReporter, config: pytest.Config
+) -> None:
+    line = _seed_line(config)  # the header is not shown in quiet mode, the summary always is
+    if line is not None:
+        terminalreporter.write_line(line)
+
 
 REFERENCE = """
 import sys

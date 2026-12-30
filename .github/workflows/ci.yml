@@ -47,3 +47,17 @@ jobs:
         with:
           name: junit-${{ matrix.python-version }}
           path: junit.xml
+
+  randomized-property-tests:
+    # the test jobs run the same examples every time; this job draws new ones and prints
+    # the seed that repeats its run
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+      - name: Property tests on new examples
+        run: pytest -m hypothesis --hypothesis-profile=randomized

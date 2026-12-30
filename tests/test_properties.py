@@ -6,6 +6,7 @@ import json
 import random
 import re
 
+import pytest
 from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
@@ -14,6 +15,18 @@ from behaves_like.fingerprint import fingerprint, output_shape
 from behaves_like.masking import learn_masks
 from behaves_like.model import Case, FileChange, FileState, Observation, show
 from behaves_like.score import score_outcomes
+
+
+def test_a_plain_run_tests_the_same_examples_on_every_machine(
+    request: pytest.FixtureRequest,
+) -> None:
+    """The profiles of ``conftest.py``: deterministic unless new examples are asked for."""
+    randomized = request.config.getoption("hypothesis_profile", None) == "randomized"
+    assert settings.default.derandomize is not randomized
+    assert settings.default.deadline is None and settings.default.database is None
+    if randomized:
+        assert request.config.getoption("hypothesis_seed") is not None  # chosen and printed
+
 
 LINE = st.text(alphabet=st.characters(blacklist_characters="\n", blacklist_categories=["Cs"]))
 WORD = st.from_regex(r"[a-z]{2,8}", fullmatch=True)
