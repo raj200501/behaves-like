@@ -251,6 +251,7 @@ def summarize(programs: list[dict[str, Any]], budgets: list[int]) -> dict[str, A
                 ),
             }
         summary["programs"].append(row)
+    summary["variants"] = _by_variant(programs)
     all_runs = [r for p in programs for r in p["runs"]]
     equivalent = [c for r in all_runs for c in r["candidates"] if c["truth"] == "equivalent"]
     summary["false_alarms"] = {
@@ -313,6 +314,36 @@ def summarize(programs: list[dict[str, Any]], budgets: list[int]) -> dict[str, A
         else None,
     }
     return summary
+
+
+def _by_variant(programs: list[dict[str, Any]]) -> dict[str, Any]:
+    """Per planted divergence: which strategy detected it in more of its runs, and which
+    variants no run of either strategy detected."""
+    rates: dict[tuple[str, str], dict[str, list[float]]] = {}
+    for program in programs:
+        for run in program["runs"]:
+            for candidate in run["candidates"]:
+                if candidate["truth"] != "divergent":
+                    continue
+                by_strategy = rates.setdefault((program["name"], candidate["id"]), {})
+                found = candidate["first_failure"] is not None
+                by_strategy.setdefault(run["strategy"], []).append(1.0 if found else 0.0)
+    first, second = STRATEGIES
+    means = {
+        variant: {name: statistics.fmean(found) for name, found in by_strategy.items()}
+        for variant, by_strategy in rates.items()
+    }
+    return {
+        "total": len(means),
+        f"{first}_more": sum(1 for m in means.values() if m.get(first, 0) > m.get(second, 0)),
+        f"{second}_more": sum(1 for m in means.values() if m.get(second, 0) > m.get(first, 0)),
+        "always_detected": sum(1 for m in means.values() if min(m.values()) == 1.0),
+        "never_detected": sorted(
+            f"{program}/{variant}"
+            for (program, variant), m in means.items()
+            if max(m.values()) == 0.0
+        ),
+    }
 
 
 def _hardware() -> dict[str, Any]:
@@ -387,6 +418,16 @@ def render_markdown(result: dict[str, Any]) -> str:
     for strategy in STRATEGIES:
         row = [_fmt(summary["classes"][strategy][b]) for b in budgets]
         lines.append(f"| {strategy} | " + " | ".join(row) + " |")
+    variants = summary["variants"]
+    first, second = STRATEGIES
+    missed = ", ".join(variants["never_detected"]) or "none"
+    lines += [
+        "",
+        f"Of {variants['total']} planted divergences, {variants['always_detected']} were "
+        f"detected in every run of both strategies; {variants[first + '_more']} were detected "
+        f"in more runs by {first} than by {second} and {variants[second + '_more']} in more "
+        f"runs by {second}. Detected in no run of either strategy: {missed}.",
+    ]
     windows = len(summary["saturation"][STRATEGIES[0]])
     spans = [f"{i * 100 + 1}-{min((i + 1) * 100, config['budget'])}" for i in range(windows)]
     lines += [
